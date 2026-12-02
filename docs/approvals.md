@@ -120,6 +120,10 @@ A task waiting on such a request without a paused agent turn fails with
   decide it, once.
 - A delegated request notifies the member it was handed to, with the note.
 - A request that expired undecided notifies whoever opened it.
+- A request that was approved or rejected notifies whoever opened it, with the
+  reviewer's note, unless they decided it themselves. For a direct or MCP call
+  that is the member the API key belongs to, who learns that the call can be
+  sent again, or that it will not run.
 
 Notifications use the `task` category, so members who switched it off in their
 notification preferences are not notified, and those who chose a channel get

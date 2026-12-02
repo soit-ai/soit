@@ -25,7 +25,11 @@ from app.modules.notification.handlers.on_approval import (
     handle_approval_requested_notification,
 )
 from app.modules.observe.application.approval_sweeper import expire_overdue_approvals
-from app.modules.observe.application.schemas import ApprovalCreate, ApprovalDelegate
+from app.modules.observe.application.schemas import (
+    ApprovalCreate,
+    ApprovalDelegate,
+    ApprovalResolve,
+)
 from app.modules.observe.application.service import ObserveService
 from app.wiring.outbox_handlers import get_outbox_registry, register_outbox_handlers
 
@@ -152,3 +156,34 @@ async def test_an_undecided_request_reminds_its_approvers_once_before_its_deadli
 
     inbox = await _inbox(async_db)
     assert inbox["u_alice"] == ["Approval needed: Send the refund", "Approval due soon: Send the refund"]
+
+
+async def test_a_decided_request_tells_its_requester_what_was_decided(async_db, members) -> None:
+    alice = _service(async_db, members, "u_alice")
+    approved = await alice.create_approval(ApprovalCreate(title="Send the refund", assignee_roles=["Admin"]))
+    rejected = await alice.create_approval(ApprovalCreate(title="Delete the bucket", assignee_roles=["Admin"]))
+    approved_id, rejected_id = approved.id, rejected.id
+    await _deliver(async_db)
+
+    admin = _service(async_db, members, "u_admin")
+    await admin.resolve_approval(approved_id, ApprovalResolve(status="approved"))
+    await admin.resolve_approval(rejected_id, ApprovalResolve(status="rejected", resolution_note="Too risky"))
+    await _deliver(async_db)
+
+    inbox = await _inbox(async_db)
+    assert sorted(inbox["u_alice"]) == ["Approved: Send the refund", "Rejected: Delete the bucket"]
+    rows = (await async_db.exec(select(Notification).where(Notification.user_id == "u_alice"))).all()
+    contents = [(row if isinstance(row, Notification) else row[0]).content for row in rows]
+    assert any(content.endswith("Note: Too risky") for content in contents)
+
+
+async def test_a_request_its_requester_decided_tells_them_nothing(async_db, members) -> None:
+    owner = _service(async_db, members, "u_owner")
+    approval = await owner.create_approval(ApprovalCreate(title="Rotate the key"))
+    approval_id = approval.id
+    await _deliver(async_db)
+
+    await owner.resolve_approval(approval_id, ApprovalResolve(status="approved"))
+    await _deliver(async_db)
+
+    assert "u_owner" not in await _inbox(async_db)

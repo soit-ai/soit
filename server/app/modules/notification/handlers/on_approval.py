@@ -9,7 +9,10 @@ look. Now:
 - a request nearing its deadline undecided reminds the members who may
   decide it, once;
 - a delegated request notifies the member it was handed to;
-- a request that expired undecided notifies whoever opened it.
+- a request that expired undecided notifies whoever opened it;
+- a request that was approved or rejected notifies whoever opened it, unless
+  they decided it themselves, so a caller waiting on a tool call learns that
+  it can send the call again, or that it will not run.
 
 Members' notification preferences apply (category ``task``), and the
 workspace's own channels hear about opened requests. Each event notifies once:
@@ -35,6 +38,8 @@ REQUESTED_CONSUMER = "notification.approval.requested"
 DELEGATED_CONSUMER = "notification.approval.delegated"
 EXPIRED_CONSUMER = "notification.approval.expired"
 DUE_SOON_CONSUMER = "notification.approval.due_soon"
+APPROVED_CONSUMER = "notification.approval.approved"
+REJECTED_CONSUMER = "notification.approval.rejected"
 
 _CATEGORY = "task"
 _UNASSIGNED_ROLES = ("Owner", "Admin")
@@ -184,3 +189,63 @@ async def handle_approval_expired_notification(db: AsyncSession, row: EventOutbo
         meta=_meta(payload),
     )
     await db.flush()
+
+
+async def _notify_decision(
+    db: AsyncSession,
+    row: EventOutbox,
+    *,
+    consumer: str,
+    title: str,
+    content: str,
+    severity: str,
+) -> None:
+    payload = row.payload_json or {}
+    tenant_id, workspace_id = _scope(row, payload)
+    requester = payload.get("requested_by")
+    if not tenant_id or not workspace_id or not requester or requester == _SYSTEM:
+        return
+    if requester == payload.get("resolved_by"):
+        # They decided it themselves; there is nothing to tell them.
+        return
+    if not await _claim(db, consumer, row):
+        return
+    note = str(payload.get("resolution_note") or "").strip()
+    if note:
+        content = f"{content} Note: {note}"
+    await notify_users(
+        db,
+        tenant_id=tenant_id,
+        workspace_id=workspace_id,
+        user_ids=[str(requester)],
+        category=_CATEGORY,
+        title=f"{title}: {payload.get('title') or 'a request'}",
+        content=content,
+        severity=severity,
+        source_module="observe",
+        action={"type": "open", "target": _TARGET},
+        meta=_meta(payload),
+    )
+    await db.flush()
+
+
+async def handle_approval_approved_notification(db: AsyncSession, row: EventOutbox) -> None:
+    await _notify_decision(
+        db,
+        row,
+        consumer=APPROVED_CONSUMER,
+        title="Approved",
+        content="Your request was approved. A tool call that waited on it runs when it is sent again.",
+        severity="info",
+    )
+
+
+async def handle_approval_rejected_notification(db: AsyncSession, row: EventOutbox) -> None:
+    await _notify_decision(
+        db,
+        row,
+        consumer=REJECTED_CONSUMER,
+        title="Rejected",
+        content="Your request was rejected, and the call that waited on it will not run.",
+        severity="warning",
+    )

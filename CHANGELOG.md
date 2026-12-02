@@ -14,6 +14,10 @@ record for operators.
 
 ### Added
 
+- A request that is approved or rejected notifies whoever opened it, with the
+  reviewer's note, unless they decided it themselves. For a direct or MCP
+  tool call that is the member its API key belongs to. Closing approval
+  events carry `resolved_by`.
 - The console opens the link an invitation mail carries
   (`/accept-invitation`), which used to land on a missing page. Signed in, it
   accepts on a click and switches to the invited workspace, which may be in

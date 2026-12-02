@@ -22,6 +22,7 @@ def _approval_payload(approval: ApprovalRequest) -> dict:
         "task_id": approval.task_id,
         "thread_id": approval.thread_id,
         "requested_by": approval.requested_by,
+        "resolved_by": approval.resolved_by,
         # Who may decide, so consumers outside observe can address them.
         "assignee_user_ids": list(approval.assignee_user_ids or []),
         "assignee_roles": list(approval.assignee_roles or []),
