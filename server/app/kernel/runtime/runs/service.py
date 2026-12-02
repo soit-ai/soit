@@ -41,14 +41,6 @@ from app.kernel.runtime.runs.schemas import (
 from app.kernel.runtime.runs.tool_call_projection import project_run_tool_calls
 from app.kernel.runtime.status import ExecutionStatus
 
-_UNBOUNDED_AUDIT_LIMIT = 1_000_000
-"""Stand-in for "no limit" when counting audits under a per-row filter.
-
-``list_audits`` already loads every scoped row when gateway_type or step_type
-is requested, because neither is a column. Counting reuses that path, so the
-limit only has to be larger than any workspace's audit history.
-"""
-
 
 def _dimension_sum_columns() -> tuple[Any, ...]:
     """SUM expressions for the dedicated usage dimension columns.
@@ -1469,6 +1461,38 @@ class RunService:
             clauses.append(AuditEvent.outcome == outcome)
         return clauses
 
+    def _audit_select(
+        self,
+        query: Any,
+        *,
+        gateway_type: str | None,
+        step_type: str | None,
+        **filters: Any,
+    ) -> Any:
+        """Join an audit query to its step and apply every listing filter in SQL.
+
+        Neither ``gateway_type`` nor ``step_type`` is an audit column. An entry's
+        gateway type is the one its payload names, else its resource type; its
+        step type is its step's, else its resource type. Both resolve here, in
+        the database, so a filtered page reads one page of rows, and the step
+        comes from the same query instead of one lookup per row.
+        """
+        query = query.outerjoin(RunStep, RunStep.id == AuditEvent.step_id).where(
+            and_(*self._audit_clauses(**filters))
+        )
+        if gateway_type:
+            payload_gateway = func.nullif(
+                AuditEvent.payload_json["gateway_type"].as_string(), ""
+            )
+            query = query.where(
+                func.coalesce(payload_gateway, AuditEvent.resource_type) == gateway_type
+            )
+        if step_type:
+            query = query.where(
+                func.coalesce(RunStep.step_type, AuditEvent.resource_type) == step_type
+            )
+        return query
+
     async def count_audits(
         self,
         *,
@@ -1483,13 +1507,11 @@ class RunService:
         resource_id: str | None = None,
         outcome: str | None = None,
     ) -> int:
-        """Count audit events matching the filters ``list_audits`` accepts.
-
-        ``gateway_type`` and ``step_type`` are resolved per row rather than
-        stored as columns, so counting under those filters costs the same
-        full scan the listing already pays for them.
-        """
-        clauses = self._audit_clauses(
+        """Count audit events matching the filters ``list_audits`` accepts."""
+        query = self._audit_select(
+            select(func.count()).select_from(AuditEvent),
+            gateway_type=gateway_type,
+            step_type=step_type,
             run_id=run_id,
             step_id=step_id,
             since=since,
@@ -1499,25 +1521,7 @@ class RunService:
             resource_id=resource_id,
             outcome=outcome,
         )
-        if not gateway_type and not step_type:
-            query = select(func.count()).select_from(AuditEvent).where(and_(*clauses))
-            return await self._scalar_count(query)
-        return len(
-            await self.list_audits(
-                run_id=run_id,
-                step_id=step_id,
-                step_type=step_type,
-                gateway_type=gateway_type,
-                actor_user_id=actor_user_id,
-                resource_type=resource_type,
-                resource_id=resource_id,
-                outcome=outcome,
-                since=since,
-                until=until,
-                limit=_UNBOUNDED_AUDIT_LIMIT,
-                offset=0,
-            )
-        )
+        return await self._scalar_count(query)
 
     async def list_audits(
         self,
@@ -1536,49 +1540,39 @@ class RunService:
         offset: int = 0,
     ) -> list[RunAuditLogResponse]:
         """List authoritative audit events for scoped runtime executions."""
-        requested_gateway_type = gateway_type
-        clauses = self._audit_clauses(
-            run_id=run_id,
-            step_id=step_id,
-            since=since,
-            until=until,
-            actor_user_id=actor_user_id,
-            resource_type=resource_type,
-            resource_id=resource_id,
-            outcome=outcome,
-        )
-
         query = (
-            select(AuditEvent)
-            .where(and_(*clauses))
-            .order_by(desc(AuditEvent.created_at))
+            self._audit_select(
+                select(AuditEvent, RunStep.step_type),
+                gateway_type=gateway_type,
+                step_type=step_type,
+                run_id=run_id,
+                step_id=step_id,
+                since=since,
+                until=until,
+                actor_user_id=actor_user_id,
+                resource_type=resource_type,
+                resource_id=resource_id,
+                outcome=outcome,
+            )
+            .order_by(desc(AuditEvent.created_at), desc(AuditEvent.id))
+            .offset(offset)
+            .limit(limit)
         )
-        if not gateway_type and not step_type:
-            query = query.offset(offset).limit(limit)
-        rows = list((await self.db.exec(query)).all())
-        audits = [row if hasattr(row, "id") else row[0] for row in rows]
+        rows = (await self.db.exec(query)).all()
 
         entries: list[RunAuditLogResponse] = []
-        for audit in audits:
+        for audit, joined_step_type in rows:
             payload = audit.payload_json if isinstance(audit.payload_json, dict) else {}
-            resolved_gateway_type = payload.get("gateway_type") or audit.resource_type
-            step = await self.db.get(RunStep, audit.step_id) if audit.step_id else None
-            resolved_step_type = step.step_type if step else audit.resource_type
-            if requested_gateway_type and requested_gateway_type != resolved_gateway_type:
-                continue
-            if step_type and step_type != resolved_step_type:
-                continue
-
             entries.append(
                 RunAuditLogResponse(
                     audit_id=audit.id,
                     run_id=audit.run_id,
                     step_id=audit.step_id or "",
-                    step_type=resolved_step_type,
+                    step_type=joined_step_type or audit.resource_type,
                     trace_id=audit.trace_id,
                     outcome=audit.outcome,
                     evidence_artifact_id=audit.evidence_artifact_id,
-                    gateway_type=resolved_gateway_type,
+                    gateway_type=payload.get("gateway_type") or audit.resource_type,
                     request=payload.get("request"),
                     response=payload.get("response"),
                     timestamp=payload.get("timestamp"),
@@ -1592,9 +1586,6 @@ class RunService:
                     created_at=audit.created_at,
                 )
             )
-
-        if requested_gateway_type or step_type:
-            return entries[offset : offset + limit]
         return entries
 
     def _cost_clauses(

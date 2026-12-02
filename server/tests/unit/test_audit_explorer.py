@@ -11,6 +11,7 @@ import pytest
 
 from app.kernel.commons.time import utc_now
 from app.kernel.runtime.db.models.audit import AuditEvent
+from app.kernel.runtime.db.models.runs import RunStep
 from app.kernel.runtime.runs.service import RunService
 
 
@@ -119,3 +120,82 @@ async def test_an_entry_names_the_actor_and_the_object_not_only_the_run(async_db
     assert entry.resource_id == "plugin:jira.create"
     assert entry.operation == "invoke"
     assert entry.created_at is not None
+
+
+@pytest.mark.asyncio
+async def test_a_gateway_filter_pages_and_counts_in_the_database(async_db, ctx):
+    """A filtered page holds the filtered rows, and the total counts only them."""
+    for age in range(1, 6):
+        await _record(async_db, ctx, resource_type="tool", age_hours=age)
+    await _record(async_db, ctx, resource_type="llm", age_hours=0)
+
+    service = _service(async_db, ctx)
+    first = await service.list_audits(gateway_type="tool", limit=2, offset=0)
+    rest = await service.list_audits(gateway_type="tool", limit=10, offset=2)
+
+    assert [entry.gateway_type for entry in first] == ["tool", "tool"]
+    assert len(rest) == 3
+    assert {entry.audit_id for entry in first}.isdisjoint(entry.audit_id for entry in rest)
+    assert await service.count_audits(gateway_type="tool") == 5
+    assert await service.count_audits(gateway_type="llm") == 1
+
+
+@pytest.mark.asyncio
+async def test_the_gateway_type_falls_back_to_the_resource_type(async_db, ctx):
+    """An entry whose payload names no gateway is filed under its resource type."""
+    async_db.add(
+        AuditEvent(
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            run_id="run_1",
+            event_type="gateway.request",
+            resource_type="retrieval",
+            operation="search",
+            payload_json={"gateway_type": ""},
+        )
+    )
+    await async_db.commit()
+
+    service = _service(async_db, ctx)
+    entries = await service.list_audits(gateway_type="retrieval")
+
+    assert [entry.gateway_type for entry in entries] == ["retrieval"]
+    assert await service.count_audits(gateway_type="retrieval") == 1
+
+
+@pytest.mark.asyncio
+async def test_the_step_type_comes_from_the_step_the_entry_belongs_to(async_db, ctx):
+    """The step's own type wins over the audit's resource type."""
+    async_db.add(
+        RunStep(
+            id="rs_1",
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            run_id="run_1",
+            step_type="workflow_node",
+            status="succeeded",
+        )
+    )
+    for step_id in ("rs_1", None):
+        async_db.add(
+            AuditEvent(
+                tenant_id=ctx.tenant_id,
+                workspace_id=ctx.workspace_id,
+                run_id="run_1",
+                step_id=step_id,
+                event_type="gateway.request",
+                resource_type="tool",
+                operation="invoke",
+                payload_json={},
+            )
+        )
+    await async_db.commit()
+
+    service = _service(async_db, ctx)
+    node_entries = await service.list_audits(step_type="workflow_node")
+    tool_entries = await service.list_audits(step_type="tool")
+
+    assert [entry.step_id for entry in node_entries] == ["rs_1"]
+    assert [entry.step_type for entry in node_entries] == ["workflow_node"]
+    assert [entry.step_id for entry in tool_entries] == [""]
+    assert await service.count_audits(step_type="workflow_node") == 1

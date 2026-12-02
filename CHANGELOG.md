@@ -76,6 +76,11 @@ record for operators.
   and only an owner can add another owner. The migration turns every Dev and
   Viewer tenant membership into Member; `POST /api/v1/tenants/{id}/members`
   refuses Dev and Viewer. Workspace roles are unchanged.
+- The audit listing (`GET /api/v1/runs/audits`) filtered by `gateway_type`
+  or `step_type` reads one page from the database, as it already did without
+  those filters, instead of loading every audit event in the workspace and
+  looking up each one's step. Its total is a single count. Entries with the
+  same creation time are ordered by id, so pages no longer overlap.
 - The runs list reads an index on workspace and creation time instead of
   sorting every run in the workspace for each page. Migration
   `20261126100000` adds `ix_runs_scope_created`; on PostgreSQL it is built
