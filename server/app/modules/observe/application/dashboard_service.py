@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
+from sqlalchemy.orm import load_only
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.kernel.commons.errors import KernelError
@@ -67,6 +69,37 @@ TAB_LABELS = {
 }
 
 MAINLINE_RUN_MODES = {"agent", "workflow", "knowledge", "chat", "response", "gateway"}
+
+# The dashboard reads these columns and no others. Loading only them keeps the
+# bounded-text summaries and payloads of every run and step in the window out
+# of memory; raiseload turns a read of anything else into an error rather than
+# a lazy load per row.
+_RUN_COLUMNS = load_only(
+    Run.id,
+    Run.mode,
+    Run.kind,
+    Run.subject_kind,
+    Run.subject_id,
+    Run.status,
+    Run.started_at,
+    Run.duration_ms,
+    Run.error_code,
+    Run.error_message,
+    raiseload=True,
+)
+_STEP_COLUMNS = load_only(
+    RunStep.id,
+    RunStep.run_id,
+    RunStep.node_id,
+    RunStep.step_type,
+    RunStep.status,
+    RunStep.started_at,
+    RunStep.metrics_json,
+    RunStep.error_code,
+    RunStep.error_message,
+    raiseload=True,
+)
+_RESPONSE_COLUMNS = load_only(Response.run_id, Response.output_json, raiseload=True)
 
 
 class ObserveDashboardService:
@@ -148,7 +181,9 @@ class ObserveDashboardService:
     async def _scoped_runs(self, start: datetime, end: datetime) -> list[Run]:
         return list(
             (await self.db.execute(
-                select(Run).where(
+                select(Run)
+                .options(_RUN_COLUMNS)
+                .where(
                     and_(
                         Run.tenant_id == self.ctx.tenant_id,
                         Run.workspace_id == self.ctx.workspace_id,
@@ -164,7 +199,9 @@ class ObserveDashboardService:
     async def _scoped_steps(self, start: datetime, end: datetime) -> list[RunStep]:
         return list(
             (await self.db.execute(
-                select(RunStep).where(
+                select(RunStep)
+                .options(_STEP_COLUMNS)
+                .where(
                     and_(
                         RunStep.tenant_id == self.ctx.tenant_id,
                         RunStep.workspace_id == self.ctx.workspace_id,
@@ -177,21 +214,63 @@ class ObserveDashboardService:
             .all()
         )
 
-    async def _scoped_costs(self, start: datetime, end: datetime) -> list[RunCostEntry]:
-        return list(
-            (await self.db.execute(
-                select(RunCostEntry).where(
-                    and_(
-                        RunCostEntry.tenant_id == self.ctx.tenant_id,
-                        RunCostEntry.workspace_id == self.ctx.workspace_id,
-                        RunCostEntry.created_at >= start,
-                        RunCostEntry.created_at <= end,
-                    )
+    async def _priced_costs(
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        per_run: bool,
+    ) -> list[SimpleNamespace]:
+        """Priced cost in the window, summed per currency (and per run if asked).
+
+        Each row carries ``run_id``, ``currency`` and ``amount``, the shape the
+        cost helpers below read, so the sums happen in the database instead of
+        over every ledger entry. Unpriced entries add nothing and are left out.
+        """
+        group_columns = [RunCostEntry.currency]
+        if per_run:
+            group_columns.insert(0, RunCostEntry.run_id)
+        query = (
+            select(*group_columns, func.sum(RunCostEntry.amount))
+            .where(
+                and_(
+                    RunCostEntry.tenant_id == self.ctx.tenant_id,
+                    RunCostEntry.workspace_id == self.ctx.workspace_id,
+                    RunCostEntry.created_at >= start,
+                    RunCostEntry.created_at <= end,
+                    RunCostEntry.amount.is_not(None),  # type: ignore[union-attr]
+                    RunCostEntry.currency.is_not(None),  # type: ignore[union-attr]
+                    RunCostEntry.currency != "",
                 )
-            ))
-            .scalars()
-            .all()
+            )
+            .group_by(*group_columns)
         )
+        rows: list[SimpleNamespace] = []
+        for row in (await self.db.execute(query)).all():
+            run_id = row[0] if per_run else None
+            currency, amount = row[-2], row[-1]
+            if amount is None:
+                continue
+            rows.append(
+                SimpleNamespace(run_id=run_id, currency=currency, amount=Decimal(str(amount)))
+            )
+        return rows
+
+    async def _run_counts(self, start: datetime, end: datetime) -> tuple[int, int]:
+        """How many runs started in the window, and how many of them failed."""
+        query = select(
+            func.count(Run.id),
+            func.coalesce(func.sum(case((Run.status == "failed", 1), else_=0)), 0),
+        ).where(
+            and_(
+                Run.tenant_id == self.ctx.tenant_id,
+                Run.workspace_id == self.ctx.workspace_id,
+                Run.started_at >= start,
+                Run.started_at <= end,
+            )
+        )
+        total, failed = (await self.db.execute(query)).one()
+        return int(total or 0), int(failed or 0)
 
     async def _tool_calls_by_step(self, steps: list[RunStep]) -> dict[str, RunStepToolCall]:
         step_ids = [step.id for step in steps]
@@ -229,7 +308,9 @@ class ObserveDashboardService:
             return []
         return list(
             (await self.db.execute(
-                select(Response).where(
+                select(Response)
+                .options(_RESPONSE_COLUMNS)
+                .where(
                     and_(
                         Response.tenant_id == self.ctx.tenant_id,
                         Response.workspace_id == self.ctx.workspace_id,
@@ -239,21 +320,6 @@ class ObserveDashboardService:
             ))
             .scalars()
             .all()
-        )
-
-    async def _count_runs(self, start: datetime, end: datetime) -> int:
-        return int(
-            (await self.db.execute(
-                select(func.count(Run.id)).where(
-                    and_(
-                        Run.tenant_id == self.ctx.tenant_id,
-                        Run.workspace_id == self.ctx.workspace_id,
-                        Run.started_at >= start,
-                        Run.started_at <= end,
-                    )
-                )
-            )).scalar_one()
-            or 0
         )
 
     @staticmethod
@@ -272,7 +338,7 @@ class ObserveDashboardService:
         return None
 
     @staticmethod
-    def _cost_by_currency(costs: list[RunCostEntry]) -> dict[str, Decimal]:
+    def _cost_by_currency(costs: list[Any]) -> dict[str, Decimal]:
         """Priced cost per currency; unpriced entries (no amount) add nothing."""
         totals: dict[str, Decimal] = {}
         for cost in costs:
@@ -282,13 +348,13 @@ class ObserveDashboardService:
         return totals
 
     @classmethod
-    def _cost_by_run(cls, costs: list[RunCostEntry]) -> dict[str, float]:
+    def _cost_by_run(cls, costs: list[Any]) -> dict[str, float]:
         """Priced cost per run, for runs priced in a single currency.
 
         A run whose priced entries span currencies has no total here: amounts
         in different currencies are never added together.
         """
-        by_run: dict[str, list[RunCostEntry]] = defaultdict(list)
+        by_run: dict[str, list[Any]] = defaultdict(list)
         for cost in costs:
             by_run[cost.run_id].append(cost)
         totals: dict[str, float] = {}
@@ -649,11 +715,13 @@ class ObserveDashboardService:
         runs = await self._scoped_runs(window_start, now)
         steps = await self._scoped_steps(window_start, now)
         tool_calls_by_step = await self._tool_calls_by_step(steps)
-        costs = await self._scoped_costs(window_start, now)
+        costs = await self._priced_costs(window_start, now, per_run=True)
         responses = await self._responses_for_runs([run.id for run in runs])
-        previous_runs = await self._scoped_runs(previous_start, window_start)
-        previous_costs = await self._scoped_costs(previous_start, window_start)
-        approvals = await self.approval_repo.list(limit=500, offset=0)
+        previous_run_count, previous_failed_run_count = await self._run_counts(
+            previous_start, window_start
+        )
+        previous_costs = await self._priced_costs(previous_start, window_start, per_run=False)
+        approval_counts = await self.approval_repo.count_by_status()
 
         aggregate = self._aggregate(
             runs,
@@ -724,16 +792,14 @@ class ObserveDashboardService:
         sampled_run_count = len({step.run_id for step in steps})
         sampling_rate = self._rate(sampled_run_count, len(runs))
         approvals_summary = ApprovalsSummaryResponse(
-            pending=sum(1 for item in approvals if item.status == ApprovalStatus.PENDING.value),
-            approved=sum(1 for item in approvals if item.status == ApprovalStatus.APPROVED.value),
-            rejected=sum(1 for item in approvals if item.status == ApprovalStatus.REJECTED.value),
+            pending=approval_counts.get(ApprovalStatus.PENDING.value, 0),
+            approved=approval_counts.get(ApprovalStatus.APPROVED.value, 0),
+            rejected=approval_counts.get(ApprovalStatus.REJECTED.value, 0),
         )
         cost_label, cost_value, cost_delta = self._cost_card_text(
             self._cost_by_currency(costs),
             self._cost_by_currency(previous_costs),
         )
-        previous_run_count = len(previous_runs)
-        previous_failed_run_count = sum(1 for run in previous_runs if run.status == "failed")
 
         agent_summaries = [
             AgentSummaryResponse(

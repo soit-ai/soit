@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, desc, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.kernel.commons.time import utc_now
@@ -156,6 +156,20 @@ class ApprovalRepository:
             )
         )
         return (await self.db.execute(query)).scalars().first()
+
+    async def count_by_status(self) -> dict[str, int]:
+        """How many of the workspace's approvals are in each status."""
+        query = (
+            select(ApprovalRequest.status, func.count())
+            .where(
+                and_(
+                    ApprovalRequest.tenant_id == self.ctx.tenant_id,
+                    ApprovalRequest.workspace_id == self.ctx.workspace_id,
+                )
+            )
+            .group_by(ApprovalRequest.status)
+        )
+        return {status: int(count) for status, count in (await self.db.execute(query)).all()}
 
     async def list(
         self,

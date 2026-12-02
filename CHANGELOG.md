@@ -81,6 +81,9 @@ record for operators.
   those filters, instead of loading every audit event in the workspace and
   looking up each one's step. Its total is a single count. Entries with the
   same creation time are ordered by id, so pages no longer overlap.
+- The observe dashboard sums cost per run and currency, and counts the
+  previous window's runs, in the database instead of loading every ledger
+  entry and run, and reads only the run, step and response fields it shows.
 - The runs list reads an index on workspace and creation time instead of
   sorting every run in the workspace for each page. Migration
   `20261126100000` adds `ix_runs_scope_created`; on PostgreSQL it is built
@@ -152,6 +155,9 @@ record for operators.
 
 ### Fixed
 
+- The observe dashboard's approval counts cover every approval in the
+  workspace. They counted only the 500 newest, so older pending approvals
+  were missing from the pending total.
 - A person who belongs to more than one tenant can reach every workspace
   they are a member of. Sign-in always picked their oldest tenant and the
   workspace switcher listed only that tenant's workspaces, so someone with a
