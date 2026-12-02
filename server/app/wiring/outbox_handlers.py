@@ -237,6 +237,17 @@ def register_outbox_handlers() -> None:
     ):
         reg.register(event_type, "workflow.approval.resume", handle_workflow_approval_decision)
 
+    # A direct tool call whose request was declined closes on the server.
+    from app.wiring.tool_approval_close import CONSUMER as TOOL_APPROVAL_CLOSE
+    from app.wiring.tool_approval_close import handle_tool_approval_declined
+
+    for event_type in (
+        ApprovalEventType.REJECTED,
+        ApprovalEventType.CANCELED,
+        ApprovalEventType.EXPIRED,
+    ):
+        reg.register(event_type, TOOL_APPROVAL_CLOSE, handle_tool_approval_declined)
+
     from app.modules.workflow.domain.workflow_events import WorkflowEventType
     from app.modules.workflow.handlers.on_workflow_node_outbox import (
         handle_workflow_node_completed_outbox,

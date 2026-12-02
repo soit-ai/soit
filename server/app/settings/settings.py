@@ -752,6 +752,16 @@ class Settings(BaseSettings):
     endpoint. Clients that are not browsers send no Origin and are unaffected.
     """
 
+    mcp_approval_wait_seconds: int = Field(default=0, ge=0, le=600)
+    """How long a ``tools/call`` that needs approval waits, inside the request,
+    for a reviewer's decision before it reports the call as waiting.
+
+    Decided in time, the approved call runs and its result is the answer; a
+    rejection is reported at once. 0, the default, answers at once and the
+    client sends the call again once it is decided. The client's own request
+    timeout, and any proxy's in front of the API, must be longer than this.
+    """
+
     # Event bus
     event_bus_backend: str = "memory"
     """Event bus backend: memory or redis."""

@@ -97,8 +97,8 @@ default).
 
 | Decision | Agent run | Workflow run | Direct or MCP call |
 | --- | --- | --- | --- |
-| `approved` | The turn resumes and the call runs once. | The run continues on the server and the call runs once. | Sending the call again runs it once. |
-| `rejected`, `canceled`, `expired` | The turn resumes and records the call as refused. | The run continues on the server and fails the node as `APPROVAL_REJECTED` without calling the tool. | Sending the call again reports it rejected. |
+| `approved` | The turn resumes and the call runs once. | The run continues on the server and the call runs once. | Sending the call again runs it once; an MCP call still waiting inside its request runs it at once. |
+| `rejected`, `canceled`, `expired` | The turn resumes and records the call as refused. | The run continues on the server and fails the node as `APPROVAL_REJECTED` without calling the tool. | The call is closed on the server and its run canceled as `TOOL_APPROVAL_REJECTED`. Sending it again reports it rejected, once; after that the same call is a new one. |
 | still `pending` | The run keeps waiting. | The run keeps waiting; resuming it by hand answers `409`. | Sending the call again answers `202`. |
 
 A workflow run continues as the member who started it, with their current

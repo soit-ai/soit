@@ -96,6 +96,23 @@ rejection. Calling again before the decision returns the same pending
 approval; arguments that differ make a new call, with a new approval. See
 [Approvals](approvals.md) for who decides, deadlines and delegation.
 
+With `MCP_APPROVAL_WAIT_SECONDS` set, a call that needs approval waits that
+long inside its request instead of answering at once. If a reviewer approves
+it in time, the tool runs and its result is the answer; a rejection is
+answered as soon as it is made. Undecided by then, the call is reported as
+waiting, as without the setting. To an agent such as Claude Code the call
+simply takes longer, and nobody has to ask it to try again. The wait holds no
+database connection: the request reads the decision every couple of seconds.
+The client's own request timeout, and any proxy's in front of SOIT, must be
+longer than the wait.
+
+A request that is rejected, expires or is canceled closes its call on the
+server: the run ends as canceled (`TOOL_APPROVAL_REJECTED`) whether or not the
+client ever calls again. The client's next identical call is told of the
+rejection, once; after that the same call is a new one, with a new approval.
+Whoever the API key belongs to is notified when the request is approved or
+rejected.
+
 ## Authorization
 
 A request without a working credential is answered `401` with a challenge
@@ -119,6 +136,7 @@ publishes it for clients that discover their authorization that way.
 | `MCP_RESOURCE_URL` | The endpoint's public URL, named in the metadata and the challenge. Empty derives it from the request; behind a proxy that rewrites the host, set it. The production compose file sets it from `SOIT_PUBLIC_HOSTNAME`. |
 | `MCP_AUTHORIZATION_SERVERS` | OAuth authorization servers to publish, as a JSON list. |
 | `MCP_ALLOWED_ORIGINS` | Browser origins, besides the endpoint's own, that may call it. A request from any other `Origin` is refused with `403`, which keeps a web page from reaching the endpoint through a user's browser. Clients that are not browsers send no `Origin`. |
+| `MCP_APPROVAL_WAIT_SECONDS` | How long a `tools/call` that needs approval waits inside the request for the decision, 0 to 600. `0`, the default, answers at once. |
 
 The production gateway (`docker/production/Caddyfile`) routes `/mcp` and the
 metadata paths to the API.
@@ -128,6 +146,8 @@ metadata paths to the API.
 - Only tools are served: no resources, prompts, sampling or elicitation.
 - The tool list is read when asked; the server sends no `list_changed`
   notification when tools are installed or removed.
-- A call that needs approval runs only when the client calls again; nothing
-  runs it on the client's behalf.
+- An approved call runs only within the client's request: while it waits
+  (`MCP_APPROVAL_WAIT_SECONDS`), or when the client calls again. SOIT keeps
+  only a digest of the arguments, so nothing runs it on the client's behalf
+  afterwards.
 - Tool results are returned whole; there are no progress notifications.

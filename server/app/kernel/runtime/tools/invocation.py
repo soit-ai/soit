@@ -18,6 +18,18 @@ same call with the same key runs the tool, or reports the rejection. Only the
 arguments that were put up for approval can run: the retry must carry them
 unchanged.
 
+Decided while nobody asks. A request that is rejected, expires or is canceled
+closes its call on the server, through ``close_declined``, so the run ends
+even if the caller never comes back. The caller's next identical call learns
+of the rejection once, as it would have had the call still been waiting; a
+call after that is a new call.
+
+Waiting for the decision. An MCP caller may wait a bounded time inside its request
+(``approval_wait_seconds``) instead of sending the call again: the request
+reads the decision every few seconds, without holding a transaction between
+reads, and runs the approved call, or reports the rejection, as soon as there
+is one. Undecided by then, the call is reported as waiting, as without a wait.
+
 Key limits. The API key that authenticated the call spends its limits here,
 the counters its model calls spend too. Every request spends one of its
 per-minute rate, a poll or a replay included, before anything is recorded, so
@@ -47,9 +59,11 @@ it, leaves the run to that request.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
+import time
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -90,6 +104,16 @@ TOOL_RUN_MODE = "tool"
 TOOL_RUN_SOURCE = "gateway"
 MAX_IDEMPOTENCY_KEY_LENGTH = 255
 REJECTED_ERROR_CODE = "TOOL_APPROVAL_REJECTED"
+MAX_APPROVAL_WAIT_SECONDS = 600
+_WAIT_POLL_FIRST_SECONDS = 0.5
+_WAIT_POLL_MAX_SECONDS = 2.0
+_sleep = asyncio.sleep
+"""How a waiting call pauses between reads of its decision; tests replace it."""
+_DECLINED_NOTES = {
+    ApprovalStatus.REJECTED.value: "Tool call was rejected",
+    ApprovalStatus.EXPIRED.value: "The approval expired before anyone decided",
+    ApprovalStatus.CANCELED.value: "The approval was canceled",
+}
 
 
 @dataclass(frozen=True)
@@ -120,6 +144,13 @@ def _summary(value: Any) -> str | None:
     if value is None:
         return None
     return json.dumps(summarize_tool_payload(value), ensure_ascii=False, default=str)[:8192]
+
+
+def _unreported_decline(record: RunStepToolCall) -> bool:
+    """Whether the call was closed on the server and its caller not yet told."""
+
+    approval = (record.result_json or {}).get("approval")
+    return isinstance(approval, dict) and approval.get("reported") is False
 
 
 def _resumed_elsewhere(record: RunStepToolCall, lease_owner: str) -> bool:
@@ -200,7 +231,13 @@ class ToolInvocationService:
                 return await self._continue(record, tool, arguments, caller_key)
         return await self._start(tool, arguments, caller_key, stored_key)
 
-    async def invoke_or_continue(self, tool_ref: str, arguments: dict[str, Any]) -> ToolInvocation:
+    async def invoke_or_continue(
+        self,
+        tool_ref: str,
+        arguments: dict[str, Any],
+        *,
+        approval_wait_seconds: float = 0,
+    ) -> ToolInvocation:
         """Call ``tool_ref``, or continue this caller's call of it that waits for approval.
 
         For clients that cannot carry an idempotency key, such as MCP clients
@@ -213,9 +250,43 @@ class ToolInvocationService:
         await self.key_admission.admit_rate()
         waiting = await self._find_waiting(tool.ref, arguments)
         if waiting is not None:
-            return await self._continue(waiting, tool, arguments, caller_key="")
-        caller_key = f"key_{generate_ulid()}"
-        return await self._start(tool, arguments, caller_key, self._stored_key(caller_key))
+            invocation = await self._continue(waiting, tool, arguments, caller_key="")
+        else:
+            caller_key = f"key_{generate_ulid()}"
+            invocation = await self._start(tool, arguments, caller_key, self._stored_key(caller_key))
+        return await self._await_decision(invocation, tool, arguments, approval_wait_seconds)
+
+    async def close_declined(
+        self,
+        *,
+        run_id: str,
+        tool_call_id: str,
+        approval_id: str,
+        status: str,
+        note: str | None = None,
+    ) -> bool:
+        """Close a call still waiting on a request that was rejected, expired or canceled.
+
+        The call is rejected and its run canceled, as a retry would have done,
+        and marked so that its caller's next identical call learns of it.
+        Returns whether this closed it: a call that is not waiting any more,
+        because its caller got there first, is left as it is.
+        """
+
+        record = await self._find_call(run_id, tool_call_id)
+        if record is None or record.status != "waiting_approval":
+            return False
+        reason = (note or "").strip() or _DECLINED_NOTES.get(status, _DECLINED_NOTES["rejected"])
+        try:
+            await self._decline(
+                record,
+                reason,
+                approval={"approval_id": approval_id, "status": status, "reported": False},
+            )
+        except ConflictError:
+            await self.db.rollback()
+            return False
+        return True
 
     def _subject(self) -> tuple[str, str]:
         if self.ctx.api_key_id:
@@ -250,7 +321,7 @@ class ToolInvocationService:
                     RunStepToolCall.workspace_id == self.ctx.workspace_id,
                     RunStepToolCall.tool_ref == tool_ref,
                     RunStepToolCall.request_hash == canonical_request_hash(arguments),
-                    RunStepToolCall.status == "waiting_approval",
+                    RunStepToolCall.status.in_(("waiting_approval", "rejected")),
                     Run.tenant_id == self.ctx.tenant_id,
                     Run.workspace_id == self.ctx.workspace_id,
                     Run.mode == TOOL_RUN_MODE,
@@ -260,6 +331,25 @@ class ToolInvocationService:
             )
             .order_by(RunStepToolCall.created_at.desc())
             .limit(1)
+        )
+        record = (await self.db.exec(statement)).scalars().first()
+        if record is not None and record.status == "rejected" and not _unreported_decline(record):
+            # The caller has been told; the same arguments now make a new call.
+            return None
+        return record
+
+    async def _find_call(self, run_id: str, tool_call_id: str) -> RunStepToolCall | None:
+        statement = (
+            select(RunStepToolCall)
+            .where(
+                and_(
+                    RunStepToolCall.tenant_id == self.ctx.tenant_id,
+                    RunStepToolCall.workspace_id == self.ctx.workspace_id,
+                    RunStepToolCall.run_id == run_id,
+                    RunStepToolCall.tool_call_id == tool_call_id,
+                )
+            )
+            .execution_options(populate_existing=True)
         )
         return (await self.db.exec(statement)).scalars().first()
 
@@ -439,7 +529,7 @@ class ToolInvocationService:
                 {"param": "idempotency_key", "tool_ref": record.tool_ref},
             )
         if record.status == "rejected":
-            return self._rejected(record, caller_key)
+            return await self._report_rejection(record, caller_key)
         if record.status != "waiting_approval":
             # A recorded outcome replays; a call still in flight is refused as
             # already claimed; other arguments are refused as a conflict.
@@ -491,18 +581,35 @@ class ToolInvocationService:
             )
             return replace(invocation, approval_id=decision.approval_id)
 
-        note = (decision.resolution_note or "").strip() or "Tool call was rejected"
-        await self._execution_service(record.run_id).reject_approval(
+        note = (decision.resolution_note or "").strip() or _DECLINED_NOTES.get(
+            decision.status, _DECLINED_NOTES["rejected"]
+        )
+        await self._decline(record, note)
+        return replace(self._rejected(record, caller_key), approval_id=decision.approval_id)
+
+    async def _decline(
+        self,
+        record: RunStepToolCall,
+        note: str,
+        *,
+        approval: dict[str, Any] | None = None,
+    ) -> None:
+        """Reject a waiting call and cancel its run; ``approval`` marks it closed unseen."""
+
+        claim = await self._execution_service(record.run_id).reject_approval(
             ToolExecutionCommand(
                 run_id=record.run_id,
                 run_step_id=record.run_step_id,
                 tool_call_id=record.tool_call_id,
                 tool_ref=record.tool_ref,
-                arguments=arguments,
+                arguments={},
                 idempotency_key=record.idempotency_key,
                 created_by=self.ctx.user_id,
             )
         )
+        if approval is not None:
+            claim.record.result_json = {**(claim.record.result_json or {}), "approval": approval}
+            self.db.add(claim.record)
         await self.trace_writer.update_run_status(
             record.run_id,
             "canceled",
@@ -510,7 +617,22 @@ class ToolInvocationService:
             error_message=note[:2000],
         )
         await self.db.commit()
-        return replace(self._rejected(record, caller_key), approval_id=decision.approval_id)
+
+    async def _report_rejection(self, record: RunStepToolCall, caller_key: str) -> ToolInvocation:
+        """The rejection, as its caller hears it; a call closed unseen is now seen."""
+
+        approval = dict((record.result_json or {}).get("approval") or {})
+        if _unreported_decline(record):
+            record.result_json = {**(record.result_json or {}), "approval": {**approval, "reported": True}}
+            self.db.add(record)
+            await self.db.commit()
+        rejected = self._rejected(record, caller_key)
+        status = approval.get("status")
+        return replace(
+            rejected,
+            approval_id=approval.get("approval_id") or rejected.approval_id,
+            error=_DECLINED_NOTES.get(status, rejected.error) if isinstance(status, str) else rejected.error,
+        )
 
     def _rejected(self, record: RunStepToolCall, caller_key: str) -> ToolInvocation:
         return ToolInvocation(
@@ -521,6 +643,43 @@ class ToolInvocationService:
             idempotency_key=caller_key,
             error="Tool call was rejected",
         )
+
+    async def _await_decision(
+        self,
+        invocation: ToolInvocation,
+        tool: CatalogTool,
+        arguments: dict[str, Any],
+        wait_seconds: float,
+    ) -> ToolInvocation:
+        """Hold a waiting call up to ``wait_seconds`` for its decision, then act on it."""
+
+        if invocation.status != "waiting_approval" or wait_seconds <= 0 or self.approvals is None:
+            return invocation
+        deadline = time.monotonic() + min(float(wait_seconds), MAX_APPROVAL_WAIT_SECONDS)
+        delay = _WAIT_POLL_FIRST_SECONDS
+        # Nothing is held while waiting: each read ends its transaction, so
+        # the connection goes back to the pool between reads.
+        await self.db.rollback()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return invocation
+            await _sleep(min(delay, remaining))
+            delay = min(delay * 2, _WAIT_POLL_MAX_SECONDS)
+            record = await self._find_call(invocation.run_id, invocation.tool_call_id)
+            if record is None:
+                await self.db.rollback()
+                return invocation
+            if record.status == "waiting_approval":
+                decision = await self.approvals.decision_for(
+                    self.ctx, run_id=record.run_id, tool_call_id=record.tool_call_id
+                )
+                if decision is None or decision.status == ApprovalStatus.PENDING.value:
+                    await self.db.rollback()
+                    continue
+            # Decided, closed on the server, or taken up by another request:
+            # the call continues as a retry sent now would.
+            return await self._continue(record, tool, arguments, invocation.idempotency_key)
 
     async def _execute(
         self,

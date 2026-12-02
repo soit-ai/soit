@@ -291,6 +291,9 @@ def _call_result(invocation: ToolInvocation) -> types.CallToolResult:
             meta,
         )
     if invocation.status == "rejected":
+        reason = (invocation.error or "").strip().rstrip(".")
+        if reason and reason != "Tool call was rejected":
+            return _tool_error(f"Not run: {reason}.", meta)
         return _tool_error("Not run: a reviewer rejected this call in SOIT.", meta)
     return _tool_error(invocation.error or "The tool call failed", meta)
 
@@ -374,7 +377,9 @@ async def _call_tool(call: _Call) -> dict[str, Any]:
     if tool_ref is None:
         raise _RpcError(types.INVALID_PARAMS, f"Unknown tool: {name}")
     try:
-        invocation = await service.invoke_or_continue(tool_ref, arguments)
+        invocation = await service.invoke_or_continue(
+            tool_ref, arguments, approval_wait_seconds=settings.mcp_approval_wait_seconds
+        )
     except KernelError as exc:
         # A refusal the model can act on: bad arguments, a blocked address,
         # a spent budget, a limit to wait out. Reported as the tool's result,

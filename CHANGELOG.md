@@ -14,6 +14,12 @@ record for operators.
 
 ### Added
 
+- `MCP_APPROVAL_WAIT_SECONDS` lets an MCP `tools/call` that needs approval
+  wait inside its request for the decision, up to 600 seconds. Approved in
+  time, the tool runs and its result is the answer; a rejection is answered
+  as soon as it is made; undecided, the call is reported as waiting, as
+  before. To an agent such as Claude Code the call just takes longer. The
+  default, `0`, answers at once.
 - A request that is approved or rejected notifies whoever opened it, with the
   reviewer's note, unless they decided it themselves. For a direct or MCP
   tool call that is the member its API key belongs to. Closing approval
@@ -159,6 +165,12 @@ record for operators.
 
 ### Fixed
 
+- A direct or MCP tool call whose approval was rejected, expired or was
+  canceled is closed on the server: the call is rejected and its run
+  canceled as `TOOL_APPROVAL_REJECTED`. Before, it stayed waiting for
+  approval until the caller sent it again, and for good if it never did. The
+  caller's next identical call is still told of the rejection, once, and an
+  expired request now says it expired.
 - The observe dashboard's approval counts cover every approval in the
   workspace. They counted only the 500 newest, so older pending approvals
   were missing from the pending total.

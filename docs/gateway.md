@@ -549,4 +549,7 @@ same client.
   workflow makes inside a run; those are held by the member's own tool
   limits, the key's allowed tools and budgets.
 - A direct tool call that waits for approval runs only when the caller sends
-  it again; nothing runs it on the caller's behalf.
+  it again; nothing runs it on the caller's behalf. A rejected, expired or
+  canceled request closes the call and cancels its run without a retry. Over
+  MCP, `MCP_APPROVAL_WAIT_SECONDS` lets the call wait for the decision inside
+  its request ([MCP](mcp.md#approval)).
