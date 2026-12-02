@@ -14,6 +14,12 @@ record for operators.
 
 ### Added
 
+- `examples/agent-governance`, a scripted demo of governing an agent that
+  runs elsewhere, such as Claude Code: a stand-in ticket system served over
+  MCP, a key limited to its two tools, a credential only SOIT holds, a priced
+  read, a write gated by approval and closed on rejection, and the audit
+  trail and evidence bundle afterwards. `setup`, `check` and `teardown` run
+  over the HTTP API and write a report.
 - `MCP_APPROVAL_WAIT_SECONDS` lets an MCP `tools/call` that needs approval
   wait inside its request for the decision, up to 600 seconds. Approved in
   time, the tool runs and its result is the answer; a rejection is answered

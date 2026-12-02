@@ -28,6 +28,10 @@ Claude Code reads from the project root and expands `${SOIT_API_KEY}` in.
 Put [`cursor-mcp.json`](cursor-mcp.json) in `.cursor/mcp.json` (one project)
 or `~/.cursor/mcp.json` (every project). Cursor expands `${env:SOIT_API_KEY}`.
 
+For a demo of what SOIT does to such an agent's calls (tools limited to its
+key, a credential it never holds, approval, cost, audit and evidence), see
+[`../agent-governance/`](../agent-governance/).
+
 ## Python
 
 [`python_client.py`](python_client.py) uses the official MCP Python SDK

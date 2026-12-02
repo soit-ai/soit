@@ -7,7 +7,8 @@ ones that key may invoke, and every call it makes is a governed run in SOIT,
 the same as a call through [`/api/v1/tools`](gateway.md#calling-tools).
 
 Client setup for Claude Code, Cursor and Python is in
-[`examples/mcp/`](../examples/mcp/).
+[`examples/mcp/`](../examples/mcp/); a scripted demo of governing such an
+agent is in [`examples/agent-governance/`](../examples/agent-governance/).
 
 ## Connecting
 
