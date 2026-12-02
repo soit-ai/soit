@@ -13,7 +13,7 @@ RUN npm run build
 
 # The build is a static single-page app: no Node and no node_modules at run
 # time. Caddy serves it and proxies the API on the same origin (Caddyfile).
-FROM caddy:2.8-alpine AS runtime
+FROM caddy:2.11-alpine AS runtime
 
 RUN addgroup -S -g 10001 soit \
     && adduser -S -D -H -u 10001 -G soit soit \
