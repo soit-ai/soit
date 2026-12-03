@@ -4,7 +4,9 @@ Resolve RequestContext from request + membership.
 """
 
 import hashlib
+from collections.abc import Mapping
 from datetime import UTC, timedelta
+from typing import Any, Protocol
 
 from fastapi import Request
 from fastapi.security import HTTPAuthorizationCredentials
@@ -14,7 +16,6 @@ from app.kernel.commons.errors import ForbiddenError, NotFoundError, Unauthorize
 from app.kernel.commons.time import utc_now
 from app.kernel.contracts.context import RequestContext
 from app.kernel.identity.api_key_scopes import normalize_scopes
-from app.kernel.identity.auth import JWTManager
 from app.kernel.identity.rbac import lower_workspace_role
 from app.kernel.identity.workspace_access import WorkspaceAccessResolver
 from app.kernel.runtime.runs.content_capture import stricter_capture
@@ -26,18 +27,24 @@ API_KEY_PREFIX = "sk_"
 LAST_USED_WRITE_INTERVAL = timedelta(minutes=1)
 
 
+class TokenDecoder(Protocol):
+    """Validates a bearer token and returns its claims; all the resolver needs of a JWT manager."""
+
+    def decode_token(self, token: str) -> Mapping[str, Any]: ...
+
+
 class ContextResolver:
     """Resolve RequestContext from FastAPI request."""
 
     def __init__(
         self,
-        jwt_manager: JWTManager,
+        jwt_manager: TokenDecoder,
         workspace_access_resolver: WorkspaceAccessResolver,
     ):
         """Initialize context resolver.
 
         Args:
-            jwt_manager: JWT manager instance.
+            jwt_manager: Decodes and validates bearer tokens.
         """
         self.jwt_manager = jwt_manager
         self.workspace_access_resolver = workspace_access_resolver

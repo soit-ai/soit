@@ -7,6 +7,7 @@
     "app/kernel/identity/workspace_access.py",
     "app/auth/context_resolver.py",
     "app/auth/client_address.py",
+    "app/middleware/auth.py",
     "app/infra/db/transaction.py",
     "app/infra/telemetry.py",
     "app/adapters/http/governed_fetch.py",

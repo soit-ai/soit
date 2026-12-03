@@ -5,6 +5,7 @@ Authentication middleware for FastAPI.
 
 import logging
 from dataclasses import replace
+from typing import Any
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -33,7 +34,7 @@ def get_context_resolver() -> ContextResolver:
     if _context_resolver is None:
         # Create a simple resolver that uses decode_jwt_token
         class SimpleJWTManager:
-            def decode_token(self, token: str):
+            def decode_token(self, token: str) -> dict[str, Any]:
                 return decode_jwt_token(token)
 
         from app.modules.identity.infra.workspace_access import (
