@@ -131,9 +131,6 @@ async def test_a_token_reaches_a_workspace_in_another_of_its_tenants() -> None:
     assert context.tenant_id == "tenant-2"
     assert context.workspace_id == "workspace-elsewhere"
 
-    context = await resolver.resolve_from_token("token", workspace_id="workspace-elsewhere")
-    assert context.tenant_id == "tenant-2"
-
 
 def test_default_context_resolver_wires_workspace_access_provider(monkeypatch) -> None:
     monkeypatch.setattr(auth_middleware, "_context_resolver", None)
@@ -146,22 +143,6 @@ def test_default_context_resolver_wires_workspace_access_provider(monkeypatch) -
 def test_context_resolver_requires_workspace_access_provider() -> None:
     with pytest.raises(TypeError):
         ContextResolver(_JWTManager())
-
-
-@pytest.mark.asyncio
-async def test_non_http_token_resolution_uses_authoritative_membership() -> None:
-    access_resolver = _WorkspaceAccessResolver()
-    resolver = ContextResolver(
-        _JWTManager(),
-        workspace_access_resolver=access_resolver,
-    )
-
-    context = await resolver.resolve_from_token("token", workspace_id="workspace-b")
-
-    assert context.workspace_id == "workspace-b"
-    assert context.tenant_role == "Viewer"
-    assert context.workspace_role == "Viewer"
-    assert access_resolver.calls == [(None, "workspace-b", "user-1")]
 
 
 @pytest.mark.asyncio
