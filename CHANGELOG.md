@@ -97,9 +97,17 @@ record for operators.
   those filters, instead of loading every audit event in the workspace and
   looking up each one's step. Its total is a single count. Entries with the
   same creation time are ordered by id, so pages no longer overlap.
-- The observe dashboard sums cost per run and currency, and counts the
-  previous window's runs, in the database instead of loading every ledger
-  entry and run, and reads only the run, step and response fields it shows.
+- The observe dashboard computes its figures in the database: run, step,
+  tool and knowledge counts, latency medians, trend buckets, cost per run and
+  currency, and each group's latest run come from grouped queries, where it
+  used to load every run, step, ledger entry and response in the window and
+  aggregate them in Python. What it reads grows with the agents, nodes, tools
+  and knowledge bases it shows rather than with the window's traffic; run
+  summaries are built only for the ten recent runs it lists. Its joins look
+  rows up by key, so a workspace that grew since PostgreSQL last analyzed
+  the tables does not get a plan that compares every step with every run.
+  An agent's `last_error` is now its latest failed run's; it was whichever
+  failed run the database returned last.
 - The runs list reads an index on workspace and creation time instead of
   sorting every run in the workspace for each page. Migration
   `20261126100000` adds `ix_runs_scope_created`; on PostgreSQL it is built

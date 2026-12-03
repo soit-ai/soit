@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -12,16 +12,12 @@ from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import load_only
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.kernel.commons.errors import KernelError
 from app.kernel.commons.time import to_iso8601, utc_now
 from app.kernel.contracts.context import RequestContext
 from app.kernel.contracts.pagination import PageToken, parse_page_params
-from app.kernel.runtime.db.models.responses import Response
 from app.kernel.runtime.db.models.runs import (
     Run,
     RunCostEntry,
-    RunStep,
-    RunStepToolCall,
 )
 from app.kernel.runtime.runs.service import RunService
 from app.kernel.runtime.status import ApprovalStatus
@@ -44,6 +40,7 @@ from app.modules.observe.application.dashboard_schemas import (
     WorkspaceObserveDashboard,
     validate_dashboard_section_response,
 )
+from app.modules.observe.infra.dashboard_aggregates import DashboardAggregates
 from app.modules.observe.infra.repository import ApprovalRepository
 
 RANGE_SECONDS = {
@@ -68,12 +65,9 @@ TAB_LABELS = {
     "knowledge_quality": "Knowledge Quality",
 }
 
-MAINLINE_RUN_MODES = {"agent", "workflow", "knowledge", "chat", "response", "gateway"}
-
-# The dashboard reads these columns and no others. Loading only them keeps the
-# bounded-text summaries and payloads of every run and step in the window out
-# of memory; raiseload turns a read of anything else into an error rather than
-# a lazy load per row.
+# The runs the dashboard names (the latest per agent, node, tool and knowledge
+# base, and the recent ones) are read with these columns and no others;
+# raiseload turns a read of anything else into an error, not a lazy load.
 _RUN_COLUMNS = load_only(
     Run.id,
     Run.mode,
@@ -87,20 +81,6 @@ _RUN_COLUMNS = load_only(
     Run.error_message,
     raiseload=True,
 )
-_STEP_COLUMNS = load_only(
-    RunStep.id,
-    RunStep.run_id,
-    RunStep.node_id,
-    RunStep.step_type,
-    RunStep.status,
-    RunStep.started_at,
-    RunStep.metrics_json,
-    RunStep.error_code,
-    RunStep.error_message,
-    raiseload=True,
-)
-_RESPONSE_COLUMNS = load_only(Response.run_id, Response.output_json, raiseload=True)
-
 
 class ObserveDashboardService:
     def __init__(
@@ -142,84 +122,13 @@ class ObserveDashboardService:
             return "warning"
         return "healthy"
 
-    @staticmethod
-    def _int_metric(metrics: dict[str, Any], key: str) -> int:
-        value = metrics.get(key)
-        if isinstance(value, bool):
-            return int(value)
-        if isinstance(value, int | float):
-            return int(value)
-        if isinstance(value, str) and value.strip().isdigit():
-            return int(value.strip())
-        return 0
-
-    @staticmethod
-    def _float_metric(metrics: dict[str, Any], key: str) -> float | None:
-        value = metrics.get(key)
-        if isinstance(value, bool):
-            return None
-        if isinstance(value, int | float):
-            return float(value)
-        if isinstance(value, str):
-            try:
-                return float(value)
-            except ValueError:
-                return None
-        return None
-
-    @staticmethod
-    def _bucket_key(value: datetime, window_start: datetime, bucket: timedelta) -> str:
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=UTC)
-        if window_start.tzinfo is None:
-            window_start = window_start.replace(tzinfo=UTC)
-        elapsed = max(0, int((value - window_start).total_seconds()))
-        bucket_seconds = max(1, int(bucket.total_seconds()))
-        offset = (elapsed // bucket_seconds) * bucket_seconds
-        return to_iso8601(window_start + timedelta(seconds=offset)) or ""
-
-    async def _scoped_runs(self, start: datetime, end: datetime) -> list[Run]:
-        return list(
-            (await self.db.execute(
-                select(Run)
-                .options(_RUN_COLUMNS)
-                .where(
-                    and_(
-                        Run.tenant_id == self.ctx.tenant_id,
-                        Run.workspace_id == self.ctx.workspace_id,
-                        Run.started_at >= start,
-                        Run.started_at <= end,
-                    )
-                )
-            ))
-            .scalars()
-            .all()
-        )
-
-    async def _scoped_steps(self, start: datetime, end: datetime) -> list[RunStep]:
-        return list(
-            (await self.db.execute(
-                select(RunStep)
-                .options(_STEP_COLUMNS)
-                .where(
-                    and_(
-                        RunStep.tenant_id == self.ctx.tenant_id,
-                        RunStep.workspace_id == self.ctx.workspace_id,
-                        RunStep.started_at >= start,
-                        RunStep.started_at <= end,
-                    )
-                )
-            ))
-            .scalars()
-            .all()
-        )
-
     async def _priced_costs(
         self,
         start: datetime,
         end: datetime,
         *,
         per_run: bool,
+        run_ids: list[str] | None = None,
     ) -> list[SimpleNamespace]:
         """Priced cost in the window, summed per currency (and per run if asked).
 
@@ -241,6 +150,7 @@ class ObserveDashboardService:
                     RunCostEntry.amount.is_not(None),  # type: ignore[union-attr]
                     RunCostEntry.currency.is_not(None),  # type: ignore[union-attr]
                     RunCostEntry.currency != "",
+                    *([RunCostEntry.run_id.in_(run_ids)] if run_ids is not None else []),
                 )
             )
             .group_by(*group_columns)
@@ -255,6 +165,24 @@ class ObserveDashboardService:
                 SimpleNamespace(run_id=run_id, currency=currency, amount=Decimal(str(amount)))
             )
         return rows
+
+    async def _runs_by_id(self, run_ids: list[str]) -> dict[str, Run]:
+        """The named runs of this workspace, with the columns the dashboard shows."""
+
+        if not run_ids:
+            return {}
+        query = (
+            select(Run)
+            .options(_RUN_COLUMNS)
+            .where(
+                and_(
+                    Run.tenant_id == self.ctx.tenant_id,
+                    Run.workspace_id == self.ctx.workspace_id,
+                    Run.id.in_(run_ids),
+                )
+            )
+        )
+        return {run.id: run for run in (await self.db.execute(query)).scalars()}
 
     async def _run_counts(self, start: datetime, end: datetime) -> tuple[int, int]:
         """How many runs started in the window, and how many of them failed."""
@@ -271,71 +199,6 @@ class ObserveDashboardService:
         )
         total, failed = (await self.db.execute(query)).one()
         return int(total or 0), int(failed or 0)
-
-    async def _tool_calls_by_step(self, steps: list[RunStep]) -> dict[str, RunStepToolCall]:
-        step_ids = [step.id for step in steps]
-        if not step_ids:
-            return {}
-        records = list(
-            (await self.db.execute(
-                select(RunStepToolCall).where(
-                    and_(
-                        RunStepToolCall.tenant_id == self.ctx.tenant_id,
-                        RunStepToolCall.workspace_id == self.ctx.workspace_id,
-                        RunStepToolCall.run_step_id.in_(step_ids),
-                    )
-                )
-            ))
-            .scalars()
-            .all()
-        )
-        by_step = {record.run_step_id: record for record in records}
-        missing = sorted(
-            step.id
-            for step in steps
-            if step.step_type == "tool" and step.id not in by_step
-        )
-        if missing:
-            raise KernelError(
-                "RUNTIME_CONTRACT_VIOLATION",
-                "Tool run step is missing a run_step_tool_calls record",
-                {"run_step_ids": missing},
-            )
-        return by_step
-
-    async def _responses_for_runs(self, run_ids: list[str]) -> list[Response]:
-        if not run_ids:
-            return []
-        return list(
-            (await self.db.execute(
-                select(Response)
-                .options(_RESPONSE_COLUMNS)
-                .where(
-                    and_(
-                        Response.tenant_id == self.ctx.tenant_id,
-                        Response.workspace_id == self.ctx.workspace_id,
-                        Response.run_id.in_(run_ids),
-                    )
-                )
-            ))
-            .scalars()
-            .all()
-        )
-
-    @staticmethod
-    def _citation_knowledge_id(citation: Any) -> str | None:
-        if not isinstance(citation, dict):
-            return None
-        for key in ("knowledge_id", "knowledge_ref", "source_knowledge_id"):
-            value = citation.get(key)
-            if isinstance(value, str) and value:
-                return value
-        metadata = citation.get("metadata")
-        if isinstance(metadata, dict):
-            value = metadata.get("knowledge_id")
-            if isinstance(value, str) and value:
-                return value
-        return None
 
     @staticmethod
     def _cost_by_currency(costs: list[Any]) -> dict[str, Decimal]:
@@ -416,22 +279,6 @@ class ObserveDashboardService:
             detail_url=f"/observe/runs/{run.id}",
         )
 
-    @staticmethod
-    def _recent_run_sort_key(run: Run) -> tuple[int, float]:
-        status_rank = 0 if run.status == "failed" else 1
-        started_at = run.started_at
-        if started_at.tzinfo is None:
-            started_at = started_at.replace(tzinfo=UTC)
-        return (status_rank, -started_at.timestamp())
-
-    def _recent_mainline_runs(self, runs: list[Run]) -> list[Run]:
-        mainline_runs = [
-            run
-            for run in runs
-            if run.mode in MAINLINE_RUN_MODES or (run.kind in MAINLINE_RUN_MODES if run.kind else False)
-        ]
-        return sorted(mainline_runs, key=self._recent_run_sort_key)[:10]
-
     def _latest_row_fields(self, run: Run | None, cost_by_run: dict[str, float]) -> dict[str, Any]:
         if not run:
             return {
@@ -459,14 +306,6 @@ class ObserveDashboardService:
             "cost_usd": round(cost_by_run.get(run.id, 0.0), 6),
             "failure_reason": self._failure_reason(run),
         }
-
-    @staticmethod
-    def _latest_run(current: Run | None, candidate: Run | None) -> Run | None:
-        if candidate is None:
-            return current
-        if current is None or candidate.started_at > current.started_at:
-            return candidate
-        return current
 
     def _paginate_rows(self, rows: list[dict[str, Any]], *, page_token: str | None, page_size: int) -> tuple[list[dict[str, Any]], DashboardPageResponse]:
         limit, token_obj = parse_page_params(page_token, page_size, max_page_size=50)
@@ -507,162 +346,6 @@ class ObserveDashboardService:
             or needle in str(row.get("name", "")).lower()
             or needle in str(row.get("description", "")).lower()
         ]
-
-    def _aggregate(
-        self,
-        runs: list[Run],
-        steps: list[RunStep],
-        tool_calls_by_step: dict[str, RunStepToolCall],
-        responses: list[Response],
-        *,
-        window_start: datetime,
-        bucket: timedelta,
-    ) -> dict[str, Any]:
-        run_by_id = {run.id: run for run in runs}
-        steps_by_run: dict[str, list[RunStep]] = defaultdict(list)
-        for step in steps:
-            steps_by_run[step.run_id].append(step)
-
-        agent_summary_map: dict[str, dict[str, Any]] = defaultdict(
-            lambda: {
-                "run_count": 0,
-                "failed_run_count": 0,
-                "duration_sum": 0,
-                "duration_count": 0,
-                "last_run_at": None,
-                "last_error": None,
-            }
-        )
-        workflow_map: dict[str, dict[str, Any]] = defaultdict(
-            lambda: {"step_count": 0, "failed_step_count": 0, "latencies": [], "affected_agents": set()}
-        )
-        tool_health_map: dict[str, dict[str, Any]] = defaultdict(
-            lambda: {"call_count": 0, "failed_call_count": 0, "timeout_count": 0, "retry_count": 0, "latencies": [], "error_codes": defaultdict(int), "agents": set()}
-        )
-        knowledge_map: dict[str, dict[str, Any]] = defaultdict(
-            lambda: {
-                "query_count": 0,
-                "failed_query_count": 0,
-                "result_count": 0,
-                "citation_count": 0,
-                "score_sum": 0.0,
-                "score_count": 0,
-                "agents": set(),
-            }
-        )
-        trend: dict[str, dict[str, int]] = defaultdict(
-            lambda: {"run_count": 0, "failed_run_count": 0, "tool_count": 0, "tool_failed_count": 0, "retrieval_count": 0, "retrieval_failed_count": 0}
-        )
-
-        for run in runs:
-            bucket_key = self._bucket_key(run.started_at, window_start, bucket)
-            trend[bucket_key]["run_count"] += 1
-            if run.status == "failed":
-                trend[bucket_key]["failed_run_count"] += 1
-            if run.subject_kind == "agent" and run.subject_id:
-                summary = agent_summary_map[run.subject_id]
-                summary["run_count"] += 1
-                if run.status == "failed":
-                    summary["failed_run_count"] += 1
-                    summary["last_error"] = run.error_message or run.error_code
-                if run.duration_ms is not None:
-                    summary["duration_sum"] += int(run.duration_ms)
-                    summary["duration_count"] += 1
-                started_at = to_iso8601(run.started_at)
-                if started_at and (summary["last_run_at"] is None or started_at > summary["last_run_at"]):
-                    summary["last_run_at"] = started_at
-
-        for step in steps:
-            metrics = step.metrics_json if isinstance(step.metrics_json, dict) else {}
-            run = run_by_id.get(step.run_id)
-            agent_id = run.subject_id if run and run.subject_kind == "agent" else None
-            bucket_key = self._bucket_key(step.started_at, window_start, bucket)
-            latency = self._int_metric(metrics, "latency_ms")
-
-            if step.node_id:
-                workflow = workflow_map[step.node_id]
-                workflow["step_count"] += 1
-                if step.status == "failed":
-                    workflow["failed_step_count"] += 1
-                if latency:
-                    workflow["latencies"].append(latency)
-                if agent_id:
-                    workflow["affected_agents"].add(agent_id)
-
-            tool_call = tool_calls_by_step.get(step.id)
-            if tool_call is not None:
-                tool_ref = tool_call.tool_ref
-                trend[bucket_key]["tool_count"] += 1
-                tool = tool_health_map[tool_ref]
-                tool["call_count"] += 1
-                if tool_call.status == "failed":
-                    tool["failed_call_count"] += 1
-                    trend[bucket_key]["tool_failed_count"] += 1
-                    code = tool_call.error_code or step.error_code or "unknown"
-                    tool["error_codes"][code] += 1
-                    error_message = tool_call.error_message or step.error_message or ""
-                    if "timeout" in code.lower() or "timeout" in error_message.lower():
-                        tool["timeout_count"] += 1
-                tool["retry_count"] += max(0, tool_call.attempt_count - 1)
-                if latency:
-                    tool["latencies"].append(latency)
-                if agent_id:
-                    tool["agents"].add(agent_id)
-
-            if step.step_type in {"retrieval", "rerank"}:
-                trend[bucket_key]["retrieval_count"] += 1
-                knowledge_id = metrics.get("knowledge_id")
-                if not isinstance(knowledge_id, str) or not knowledge_id:
-                    knowledge_id = "unknown"
-                knowledge = knowledge_map[knowledge_id]
-                knowledge["query_count"] += 1
-                if step.status == "failed":
-                    knowledge["failed_query_count"] += 1
-                    trend[bucket_key]["retrieval_failed_count"] += 1
-                result_count = self._int_metric(metrics, "result_count")
-                citation_count = self._int_metric(metrics, "citation_count") or result_count
-                knowledge["result_count"] += result_count
-                knowledge["citation_count"] += citation_count
-                avg_score = self._float_metric(metrics, "avg_score")
-                if avg_score is not None and result_count > 0:
-                    knowledge["score_sum"] += avg_score * result_count
-                    knowledge["score_count"] += result_count
-                if agent_id:
-                    knowledge["agents"].add(agent_id)
-            elif step.status == "failed" and run and run.subject_kind == "knowledge":
-                knowledge = knowledge_map[run.subject_id or "unknown"]
-                knowledge["query_count"] += 1
-                knowledge["failed_query_count"] += 1
-
-        for response in responses:
-            run = run_by_id.get(response.run_id or "")
-            if not run:
-                continue
-            citations = (response.output_json or {}).get("citations") if isinstance(response.output_json, dict) else None
-            if not isinstance(citations, list):
-                continue
-            citation_counts: dict[str, int] = defaultdict(int)
-            for citation in citations:
-                knowledge_id = self._citation_knowledge_id(citation)
-                if knowledge_id:
-                    citation_counts[knowledge_id] += 1
-            for knowledge_id, citation_count in citation_counts.items():
-                knowledge = knowledge_map[knowledge_id]
-                if int(knowledge["query_count"]) <= 0:
-                    knowledge["query_count"] += 1
-                knowledge["result_count"] += citation_count
-                knowledge["citation_count"] += citation_count
-                if run.subject_kind == "agent" and run.subject_id:
-                    knowledge["agents"].add(run.subject_id)
-
-        return {
-            "agent_summary_map": agent_summary_map,
-            "workflow_map": workflow_map,
-            "tool_health_map": tool_health_map,
-            "knowledge_map": knowledge_map,
-            "trend": trend,
-            "steps_by_run": steps_by_run,
-        }
 
     def _build_trend_rows(self, trend: dict[str, dict[str, int]], window_start: datetime, window_end: datetime, bucket: timedelta) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -712,92 +395,55 @@ class ObserveDashboardService:
         window_start = now - range_delta
         previous_start = window_start - range_delta
 
-        runs = await self._scoped_runs(window_start, now)
-        steps = await self._scoped_steps(window_start, now)
-        tool_calls_by_step = await self._tool_calls_by_step(steps)
-        costs = await self._priced_costs(window_start, now, per_run=True)
-        responses = await self._responses_for_runs([run.id for run in runs])
+        figures = await DashboardAggregates(self.db, self.ctx).collect(
+            start=window_start, end=now, bucket=bucket_delta
+        )
         previous_run_count, previous_failed_run_count = await self._run_counts(
             previous_start, window_start
         )
         previous_costs = await self._priced_costs(previous_start, window_start, per_run=False)
+        current_costs = await self._priced_costs(window_start, now, per_run=False)
         approval_counts = await self.approval_repo.count_by_status()
 
-        aggregate = self._aggregate(
-            runs,
-            steps,
-            tool_calls_by_step,
-            responses,
-            window_start=window_start,
-            bucket=bucket_delta,
+        agent_summary_map = figures.agents
+        workflow_map = figures.workflow
+        tool_health_map = figures.tools
+        knowledge_map = figures.knowledge
+        trend_rows = self._build_trend_rows(figures.trend, window_start, now, bucket_delta)
+        named_run_ids = sorted(figures.run_ids())
+        run_by_id = await self._runs_by_id(named_run_ids)
+        cost_by_run = self._cost_by_run(
+            await self._priced_costs(window_start, now, per_run=True, run_ids=named_run_ids)
         )
-        agent_summary_map = aggregate["agent_summary_map"]
-        workflow_map = aggregate["workflow_map"]
-        tool_health_map = aggregate["tool_health_map"]
-        knowledge_map = aggregate["knowledge_map"]
-        trend_rows = self._build_trend_rows(aggregate["trend"], window_start, now, bucket_delta)
-        run_by_id = {run.id: run for run in runs}
-        cost_by_run = self._cost_by_run(costs)
-        observe_summaries = await RunService(self.db, self.ctx).build_observe_summaries([run.id for run in runs])
-        latest_agent_run: dict[str, Run] = {}
-        latest_node_run: dict[str, Run] = {}
-        latest_tool_run: dict[str, Run] = {}
-        latest_knowledge_run: dict[str, Run] = {}
-        latest_run = max(runs, key=lambda item: item.started_at, default=None)
-        latest_failed_run = max((run for run in runs if run.status == "failed"), key=lambda item: item.started_at, default=None)
-        latest_active_run = max((run for run in runs if run.status in {"queued", "running", "paused"}), key=lambda item: item.started_at, default=None)
+        recent_runs = [run_by_id[run_id] for run_id in figures.recent_run_ids if run_id in run_by_id]
+        observe_summaries = await RunService(self.db, self.ctx).build_observe_summaries(
+            [run.id for run in recent_runs]
+        )
 
-        for run in runs:
-            if run.subject_kind == "agent" and run.subject_id:
-                latest_agent_run[run.subject_id] = self._latest_run(latest_agent_run.get(run.subject_id), run)  # type: ignore[assignment]
+        def latest(by_group: dict[str, str]) -> dict[str, Run]:
+            return {group: run_by_id[run_id] for group, run_id in by_group.items() if run_id in run_by_id}
 
-        for step in steps:
-            run = run_by_id.get(step.run_id)
-            if not run:
-                continue
-            if step.node_id:
-                latest_node_run[step.node_id] = self._latest_run(latest_node_run.get(step.node_id), run)  # type: ignore[assignment]
-            tool_call = tool_calls_by_step.get(step.id)
-            if tool_call is not None:
-                latest_tool_run[tool_call.tool_ref] = self._latest_run(
-                    latest_tool_run.get(tool_call.tool_ref),
-                    run,
-                )  # type: ignore[assignment]
-            if step.step_type in {"retrieval", "rerank"}:
-                metrics = step.metrics_json if isinstance(step.metrics_json, dict) else {}
-                knowledge_id = metrics.get("knowledge_id")
-                if not isinstance(knowledge_id, str) or not knowledge_id:
-                    knowledge_id = "unknown"
-                latest_knowledge_run[knowledge_id] = self._latest_run(latest_knowledge_run.get(knowledge_id), run)  # type: ignore[assignment]
-            elif step.status == "failed" and run.subject_kind == "knowledge":
-                latest_knowledge_run[run.subject_id or "unknown"] = self._latest_run(latest_knowledge_run.get(run.subject_id or "unknown"), run)  # type: ignore[assignment]
+        latest_agent_run = latest(figures.latest_by_agent)
+        latest_node_run = latest(figures.latest_by_node)
+        latest_tool_run = latest(figures.latest_by_tool)
+        latest_knowledge_run = latest(figures.latest_by_knowledge)
+        latest_run = run_by_id.get(figures.latest_run_id or "")
+        latest_failed_run = run_by_id.get(figures.latest_failed_run_id or "")
+        latest_active_run = run_by_id.get(figures.latest_active_run_id or "")
 
-        for response in responses:
-            run = run_by_id.get(response.run_id or "")
-            if not run:
-                continue
-            citations = (response.output_json or {}).get("citations") if isinstance(response.output_json, dict) else None
-            if not isinstance(citations, list):
-                continue
-            for citation in citations:
-                knowledge_id = self._citation_knowledge_id(citation)
-                if knowledge_id:
-                    latest_knowledge_run[knowledge_id] = self._latest_run(latest_knowledge_run.get(knowledge_id), run)  # type: ignore[assignment]
-
-        failed_run_count = sum(1 for run in runs if run.status == "failed")
-        active_run_count = sum(1 for run in runs if run.status in {"queued", "running", "paused"})
-        successful_run_count = sum(1 for run in runs if run.status == "succeeded")
-        workspace_success_rate = self._rate(successful_run_count, len(runs)) if runs else 1.0
+        run_count = figures.run_count
+        failed_run_count = figures.failed_run_count
+        active_run_count = figures.active_run_count
+        workspace_success_rate = self._rate(figures.succeeded_run_count, run_count) if run_count else 1.0
         workspace_health_score = round(workspace_success_rate * 100, 1)
-        sampled_run_count = len({step.run_id for step in steps})
-        sampling_rate = self._rate(sampled_run_count, len(runs))
+        sampling_rate = self._rate(figures.sampled_run_count, run_count)
         approvals_summary = ApprovalsSummaryResponse(
             pending=approval_counts.get(ApprovalStatus.PENDING.value, 0),
             approved=approval_counts.get(ApprovalStatus.APPROVED.value, 0),
             rejected=approval_counts.get(ApprovalStatus.REJECTED.value, 0),
         )
         cost_label, cost_value, cost_delta = self._cost_card_text(
-            self._cost_by_currency(costs),
+            self._cost_by_currency(current_costs),
             self._cost_by_currency(previous_costs),
         )
 
@@ -853,7 +499,7 @@ class ObserveDashboardService:
         )
         overview = DashboardOverviewResponse(
             workspace_health_score=workspace_health_score,
-            workspace_health_status=self._status_from_failure_rate(len(runs), failed_run_count),
+            workspace_health_status=self._status_from_failure_rate(run_count, failed_run_count),
             active_alert_count=active_alert_count,
             sampling_rate=sampling_rate,
             sampling_status="full" if sampling_rate >= 1 else ("partial" if sampling_rate > 0 else "no_data"),
@@ -861,7 +507,7 @@ class ObserveDashboardService:
         )
 
         metric_cards = [
-            MetricCardResponse(id="run_count", label="Runs", value=str(len(runs)), delta=str(len(runs) - previous_run_count), trend=[row["run_count"] for row in trend_rows], tone="blue", **self._metric_run_fields(latest_run, cost_by_run)),
+            MetricCardResponse(id="run_count", label="Runs", value=str(run_count), delta=str(run_count - previous_run_count), trend=[row["run_count"] for row in trend_rows], tone="blue", **self._metric_run_fields(latest_run, cost_by_run)),
             MetricCardResponse(id="failed_run_count", label="Failed Runs", value=str(failed_run_count), delta=str(failed_run_count - previous_failed_run_count), trend=[row["failed_run_count"] for row in trend_rows], tone="red", **self._metric_run_fields(latest_failed_run, cost_by_run)),
             MetricCardResponse(id="active_run_count", label="Active Runs", value=str(active_run_count), delta="0", trend=[active_run_count], tone="cyan", **self._metric_run_fields(latest_active_run, cost_by_run)),
             MetricCardResponse(id="pending_approvals", label="Pending Approvals", value=str(approvals_summary.pending), delta="0", trend=[approvals_summary.pending], tone="amber"),
@@ -872,7 +518,7 @@ class ObserveDashboardService:
         if active_alert_count:
             priority_alert = PriorityAlertResponse(
                 title="Workflow queue latency is rising" if workflow_bottlenecks else "Run failures need attention",
-                started_at=to_iso8601(min((run.started_at for run in runs if run.status == "failed"), default=now)),
+                started_at=to_iso8601(figures.first_failed_started_at or now),
                 scope=f"{len(workflow_bottlenecks)} workspaces",
                 affected_agents=len(agent_summaries),
                 duration_label=f"{max(1, int(range_delta.total_seconds() // 60))} min",
@@ -929,7 +575,7 @@ class ObserveDashboardService:
                 "description": "Workflow stage",
                 "stage": item.node_id,
                 "current_queue": item.step_count,
-                "avg_wait_ms": self._percentile(workflow_map[item.node_id]["latencies"], 0.5),
+                "avg_wait_ms": workflow_map[item.node_id]["p50_latency"],
                 "failure_rate": self._rate(item.failed_step_count, item.step_count),
                 "affected_agents": sorted(workflow_map[item.node_id]["affected_agents"]),
                 "owner": None,
@@ -945,7 +591,7 @@ class ObserveDashboardService:
                 "type": "tool",
                 "call_count": item.call_count,
                 "success_rate": round(1 - item.failure_rate, 4),
-                "avg_latency_ms": self._percentile(tool_health_map[item.tool_ref]["latencies"], 0.5),
+                "avg_latency_ms": tool_health_map[item.tool_ref]["p50_latency"],
                 "failure_reason": dict(tool_health_map[item.tool_ref]["error_codes"]),
                 "related_agents": sorted(tool_health_map[item.tool_ref]["agents"]),
                 "owner": None,
@@ -1011,7 +657,7 @@ class ObserveDashboardService:
             section=section,
             recent_runs=[
                 self._recent_run_payload(run, cost_by_run, observe_summaries)
-                for run in self._recent_mainline_runs(runs)
+                for run in recent_runs
             ],
         )
 
