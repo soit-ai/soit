@@ -6,8 +6,8 @@ Resolve RequestContext from request + membership.
 import hashlib
 from datetime import UTC, timedelta
 
-from fastapi import Header, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Request
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.auth import client_address as addresses
 from app.kernel.commons.errors import ForbiddenError, NotFoundError, UnauthorizedError
@@ -19,8 +19,6 @@ from app.kernel.identity.rbac import lower_workspace_role
 from app.kernel.identity.workspace_access import WorkspaceAccessResolver
 from app.kernel.runtime.runs.content_capture import stricter_capture
 from app.settings.settings import settings
-
-security = HTTPBearer()
 
 API_KEY_PREFIX = "sk_"
 """Prefix every issued API key starts with."""
@@ -47,7 +45,7 @@ class ContextResolver:
     async def resolve_from_request(
         self,
         request: Request,
-        workspace_id_header: str | None = Header(None, alias="X-Workspace-Id"),
+        workspace_id_header: str | None = None,
         authorization: HTTPAuthorizationCredentials | None = None,
         api_key: str | None = None,
     ) -> RequestContext:
