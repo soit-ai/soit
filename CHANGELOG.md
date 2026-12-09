@@ -318,6 +318,13 @@ record for operators.
 
 ### Security
 
+- A workflow HTTP node and a registry-backed node that runs a tool now wait
+  for approval when the tool's policy, or the approval checkpoint, requires
+  it, as a tool node does. They called the tool gateway directly, so a tool
+  marked `approval.mode: required` ran from them unapproved. They also record
+  their call in the tool-call ledger now, like a tool node's. Every path that
+  runs a tool (the tool API and MCP, agents and workflows) now decides on
+  approval in one place.
 - A tenant's LLM and tool rate limits and daily quotas are now a ceiling for
   its workspaces. A workspace value used to replace the tenant's, so a
   workspace admin could set a higher limit than the tenant allowed; the

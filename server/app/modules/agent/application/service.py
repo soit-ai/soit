@@ -42,7 +42,7 @@ from app.kernel.runtime.runs.tool_calls import (
     summarize_tool_payload,
 )
 from app.kernel.runtime.runs.writer import TraceWriter
-from app.kernel.runtime.tools.approval import tool_approval_rule
+from app.kernel.runtime.tools.approval import evaluate_tool_approval
 from app.kernel.runtime.tools.resolver import ToolResolver
 from app.modules.agent.application.contracts import (
     AgentCapabilityCatalogPort,
@@ -246,49 +246,28 @@ class AgentService:
                 "approved": approved,
                 "parameters": parameters,
             }
-        approval_rule = tool_approval_rule(tool_policy)
-        if self.approval_checkpoint_gateway is None and not approval_rule.required:
-            return None
-
-        request = {
-            "action": "invoke",
-            "resource_type": "tool",
-            "resource_ref": tool_ref,
-            "risk_level": approval_rule.risk_level,
-            "run_id": run_id,
-            "task_id": data.task_id,
-            "thread_id": data.thread_id,
-            "agent_id": data.agent_id,
-            "title": f"Approve tool call: {tool_ref}",
-            "details": {
+        gate = evaluate_tool_approval(
+            self.ctx,
+            tool_ref=tool_ref,
+            policy=tool_policy,
+            checkpoint_gateway=self.approval_checkpoint_gateway,
+            request={
+                "run_id": run_id,
+                "task_id": data.task_id,
+                "thread_id": data.thread_id,
+                "agent_id": data.agent_id,
+            },
+            details={
                 "interrupt_id": interrupt_id,
                 "tool_call_id": tool_call_id,
-                "tool_ref": tool_ref,
                 "tool_type": tool_type,
                 "parameters": parameters,
             },
-        }
-        decision = (
-            self.approval_checkpoint_gateway.evaluate(self.ctx, request)
-            if self.approval_checkpoint_gateway is not None
-            else None
         )
-        gateway_requires_approval = bool(
-            getattr(decision, "requires_approval", False)
-        )
-        if not approval_rule.required and not gateway_requires_approval:
+        if gate is None:
             return None
-
-        reason = (
-            str(getattr(decision, "reason", "approval_required"))
-            if gateway_requires_approval
-            else "tool_spec_approval_required"
-        )
-        policy_ref = (
-            getattr(decision, "policy_ref", None)
-            if gateway_requires_approval
-            else f"tool_spec:{tool_ref}"
-        )
+        reason = gate.reason
+        policy_ref = gate.policy_ref
 
         if self.approval_ledger is not None:
             # Written before the interrupt is raised, so a task that stops for
@@ -310,9 +289,9 @@ class AgentService:
                         "tool_type": tool_type,
                         "parameters": parameters,
                         "reason": reason,
-                        "risk_level": approval_rule.risk_level,
+                        "risk_level": gate.risk_level,
                     },
-                    **approval_rule.assignment(utc_now()),
+                    **gate.rule.assignment(utc_now()),
                 ),
             )
 
@@ -321,7 +300,7 @@ class AgentService:
                 "id": interrupt_id,
                 "reason": "tool_call",
                 "message": str(
-                    (getattr(decision, "approval_payload", None) or {}).get("title")
+                    gate.approval_payload.get("title")
                     or f"Approval required before calling {tool_ref}"
                 ),
                 "toolCallId": tool_call_id,
@@ -343,7 +322,7 @@ class AgentService:
                     "agentId": data.agent_id,
                     "policyRef": policy_ref,
                     "reason": reason,
-                    "riskLevel": approval_rule.risk_level,
+                    "riskLevel": gate.risk_level,
                 },
             }
         )

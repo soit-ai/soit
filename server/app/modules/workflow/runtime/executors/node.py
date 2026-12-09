@@ -9,6 +9,7 @@ from app.kernel.commons.errors import ValidationError
 from app.kernel.registry.deps import get_registry
 from app.kernel.specs.validator import validate_spec
 from app.modules.workflow.runtime.executors.base import ExecutionContext, NodeExecutor
+from app.modules.workflow.runtime.executors.tool import ToolNodeExecutor
 
 
 class RegistryNodeExecutor(NodeExecutor):
@@ -83,26 +84,20 @@ class RegistryNodeExecutor(NodeExecutor):
         if not tool_ref:
             raise ValidationError(f"Workflow node '{node_ref}' missing tool_ref")
 
-        # Attempt-stable identity: a retry or crash-resume must replay a
-        # completed call from the ledger instead of reissuing it.
-        tool_call_id = (
-            f"workflow:{context.workflow_run_id or context.run_id}:"
-            f"{node.get('id') or node_ref}:0"
-        )
-        response = await context.tool_port.invoke(
-            tool_ref=tool_ref,
+        # The tool runs as a tool node's call does: through the approval
+        # check, the attempt-stable tool-call ledger and the tool gateway.
+        output = await ToolNodeExecutor().invoke(
+            {**node, "id": node.get("id") or node_ref},
+            context,
+            tool_ref=str(tool_ref),
             parameters=parameters,
-            run_id=context.run_id,
-            ctx=context.ctx,
             strict_registry=True,
-            tool_call_id=tool_call_id,
-            idempotency_key=f"tool:{context.run_id}:{tool_call_id}",
-            retry_failed=True,
+            risk_level=str(node.get("risk_level") or "normal"),
+            raw_result=True,
         )
-        if not response.success:
-            raise ValidationError(f"Node execution failed: {response.error}")
+        if output.get("status") == "waiting_approval":
+            return output
 
-        output = {"result": response.result, "metadata": response.metadata}
         output_schema = node_spec.get("output_schema")
         if output_schema is not None:
             validate_spec(output, output_schema)

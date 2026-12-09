@@ -37,6 +37,7 @@ from app.modules.workflow.runtime.engine import ExecutionEngine
 from app.modules.workflow.runtime.executor import WorkflowExecutor
 from app.modules.workflow.runtime.executors import _executor_registry, get_executor
 from app.modules.workflow.runtime.executors.base import ExecutionContext
+from app.modules.workflow.runtime.executors.http import HttpNodeExecutor
 from app.modules.workflow.runtime.executors.input import InputNodeExecutor
 from app.modules.workflow.runtime.executors.node import RegistryNodeExecutor
 from app.modules.workflow.runtime.executors.tool import ToolNodeExecutor
@@ -1039,7 +1040,13 @@ async def test_registry_workflow_node_passes_stable_tool_identity(async_db: Sess
     # record and replay it rather than reissuing the call.
     assert node_step.id not in kwargs["tool_call_id"]
     assert kwargs["idempotency_key"] == f"tool:{run.id}:{kwargs['tool_call_id']}"
-    assert kwargs["retry_failed"] is True
+    # The call went through the tool-call ledger, which re-executes a failed
+    # attempt of the same identity and replays a succeeded one.
+    record = (await async_db.execute(
+        select(RunStepToolCall).where(RunStepToolCall.run_id == run.id)
+    )).scalars().one()
+    assert record.tool_call_id == "workflow:wfr-1:plugin1:0"
+    assert record.status == "succeeded"
 
 
 @pytest.mark.asyncio
@@ -1641,6 +1648,126 @@ async def test_workflow_tool_spec_approval_interrupts_without_optional_gateway(
     )).scalars().one()
     assert record.status == "waiting_approval"
     assert record.outbound_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_workflow_http_node_waits_for_a_required_approval(
+    async_db: Session,
+    ctx: RequestContext,
+) -> None:
+    trace_writer = TraceWriter(async_db, ctx)
+    run = await trace_writer.create_run(
+        mode="workflow",
+        subject_kind="workflow",
+        subject_id="wf_http_approval",
+        subject_version_id="ver_workflow",
+    )
+    tool_port = ExplicitApprovalToolPort()
+    context = ExecutionContext(
+        run_id=run.id,
+        step_id="workflow_attempt_http_approval",
+        ctx=ctx,
+        trace_writer=trace_writer,
+        tool_port=tool_port,
+    )
+
+    output = await HttpNodeExecutor().execute(
+        {"id": "http1", "type": "http"},
+        context,
+        {"url": "https://api.example.com/tickets", "method": "POST", "body": {"title": "x"}},
+    )
+
+    assert output["status"] == "waiting_approval"
+    assert output["metadata"]["reason"] == "tool_spec_approval_required"
+    assert tool_port.calls == []
+    record = (await async_db.execute(
+        select(RunStepToolCall).where(RunStepToolCall.run_id == run.id)
+    )).scalars().one()
+    assert record.tool_ref == "tool:http:request"
+    assert record.status == "waiting_approval"
+    assert record.outbound_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_workflow_http_node_returns_the_request_result_once_allowed(
+    async_db: Session,
+    ctx: RequestContext,
+) -> None:
+    trace_writer = TraceWriter(async_db, ctx)
+    run = await trace_writer.create_run(mode="workflow", kind="workflow")
+    tool_port = FakeToolPort()
+    context = ExecutionContext(
+        run_id=run.id,
+        step_id="workflow_attempt_http",
+        ctx=ctx,
+        trace_writer=trace_writer,
+        tool_port=tool_port,
+        workflow_run_id="wfr-http",
+    )
+
+    output = await HttpNodeExecutor().execute(
+        {"id": "http1", "type": "http"},
+        context,
+        {"url": "https://api.example.com/tickets"},
+    )
+
+    assert output == {
+        "result": {
+            "tool_ref": "tool:http:request",
+            "parameters": {
+                "url": "https://api.example.com/tickets",
+                "method": "GET",
+                "headers": {},
+                "query": {},
+                "body": {},
+            },
+        },
+        "metadata": {},
+    }
+    assert tool_port.calls[0]["kwargs"]["tool_call_id"] == "workflow:wfr-http:http1:0"
+
+
+@pytest.mark.asyncio
+async def test_registry_workflow_node_waits_for_a_required_approval(
+    async_db: Session,
+    ctx: RequestContext,
+) -> None:
+    from app.kernel.registry.deps import get_registry
+
+    trace_writer = TraceWriter(async_db, ctx)
+    run = await trace_writer.create_run(mode="workflow", kind="workflow")
+    get_registry().register(
+        kind="workflow_node",
+        tenant_id=ctx.tenant_id,
+        workspace_id=ctx.workspace_id,
+        name="node:test:guarded",
+        version="1.0.0",
+        payload={
+            "node_spec": {
+                "input_schema": {"type": "object"},
+                "output_schema": {"type": "object", "required": ["result"]},
+                "adapter": "tool",
+                "tool_ref": "tool:test:guarded",
+            }
+        },
+    )
+    tool_port = ExplicitApprovalToolPort()
+    context = ExecutionContext(
+        run_id=run.id,
+        step_id="workflow_attempt_registry_approval",
+        ctx=ctx,
+        trace_writer=trace_writer,
+        tool_port=tool_port,
+    )
+
+    output = await RegistryNodeExecutor().execute(
+        {"id": "plugin1", "type": "node"},
+        context,
+        {"node_ref": "node:test:guarded", "parameters": {"value": "hello"}},
+    )
+
+    assert output["status"] == "waiting_approval"
+    assert tool_port.calls == []
 
 
 @pytest.mark.asyncio

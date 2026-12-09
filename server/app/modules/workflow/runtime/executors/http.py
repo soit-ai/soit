@@ -7,10 +7,18 @@ from typing import Any
 
 from app.kernel.commons.errors import ValidationError
 from app.modules.workflow.runtime.executors.base import ExecutionContext, NodeExecutor
+from app.modules.workflow.runtime.executors.tool import ToolNodeExecutor
+
+HTTP_TOOL_REF = "tool:http:request"
 
 
 class HttpNodeExecutor(NodeExecutor):
-    """Executor for HTTP request nodes."""
+    """Executor for HTTP request nodes.
+
+    An HTTP node is a call of the ``tool:http:request`` tool, and runs as the
+    tool node does: through the approval check, the tool-call ledger and the
+    tool gateway's egress, secret and spend checks.
+    """
 
     async def execute(
         self,
@@ -26,40 +34,19 @@ class HttpNodeExecutor(NodeExecutor):
         if not url:
             raise ValidationError("HTTP node requires 'url' input")
 
-        method = inputs.get("method", "GET")
-        headers = inputs.get("headers", {})
-        query = inputs.get("query", {})
-        body = inputs.get("body", {})
-
-        registry_only = bool(context.workflow_policy.get("registry_only_tools"))
-        # Attempt-stable identity: a retry or crash-resume must never reissue a
-        # completed request; it replays it from the ledger, or is refused when
-        # a content-free workspace kept no result to replay.
-        tool_call_id = (
-            f"workflow:{context.workflow_run_id or context.run_id}:"
-            f"{node.get('id') or 'http'}:0"
-        )
-        response = await context.tool_port.invoke(
-            tool_ref="tool:http:request",
+        output = await ToolNodeExecutor().invoke(
+            {**node, "id": node.get("id") or "http"},
+            context,
+            tool_ref=HTTP_TOOL_REF,
             parameters={
                 "url": url,
-                "method": method,
-                "headers": headers,
-                "query": query,
-                "body": body,
+                "method": inputs.get("method", "GET"),
+                "headers": inputs.get("headers", {}),
+                "query": inputs.get("query", {}),
+                "body": inputs.get("body", {}),
             },
-            run_id=context.run_id,
-            ctx=context.ctx,
-            strict_registry=registry_only,
-            tool_call_id=tool_call_id,
-            idempotency_key=f"tool:{context.run_id}:{tool_call_id}",
-            retry_failed=True,
+            strict_registry=bool(context.workflow_policy.get("registry_only_tools")),
+            risk_level=str(inputs.get("risk_level") or node.get("risk_level") or "normal"),
+            raw_result=True,
         )
-
-        if not response.success:
-            raise ValidationError(f"HTTP request failed: {response.error}")
-
-        return {
-            "result": response.result,
-            "metadata": response.metadata,
-        }
+        return output

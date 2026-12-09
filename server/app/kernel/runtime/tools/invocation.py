@@ -96,7 +96,7 @@ from app.kernel.runtime.runs.tool_calls import (
 )
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.runtime.status import ApprovalStatus
-from app.kernel.runtime.tools.approval import ToolApprovalRule, tool_approval_rule
+from app.kernel.runtime.tools.approval import ToolApprovalGate, evaluate_tool_approval
 
 logger = logging.getLogger(__name__)
 
@@ -130,14 +130,6 @@ class ToolInvocation:
     error: str | None = None
     approval_id: str | None = None
     replayed: bool = False
-
-
-@dataclass(frozen=True)
-class _ApprovalGate:
-    reason: str
-    policy_ref: str | None
-    risk_level: str
-    rule: ToolApprovalRule
 
 
 def _summary(value: Any) -> str | None:
@@ -368,42 +360,18 @@ class ToolInvocationService:
         run_id: str,
         tool_call_id: str,
         arguments: dict[str, Any],
-    ) -> _ApprovalGate | None:
-        rule = tool_approval_rule(tool.policy)
-        decision = None
-        if self.approval_checkpoint_gateway is not None:
-            decision = self.approval_checkpoint_gateway.evaluate(
-                self.ctx,
-                {
-                    "action": "invoke",
-                    "resource_type": "tool",
-                    "resource_ref": tool.ref,
-                    "risk_level": rule.risk_level,
-                    "run_id": run_id,
-                    "title": f"Approve tool call: {tool.ref}",
-                    "details": {
-                        "tool_call_id": tool_call_id,
-                        "tool_ref": tool.ref,
-                        "tool_type": tool.source_kind,
-                        "parameters": arguments,
-                    },
-                },
-            )
-        gateway_requires = bool(getattr(decision, "requires_approval", False))
-        if not rule.required and not gateway_requires:
-            return None
-        if gateway_requires:
-            return _ApprovalGate(
-                reason=str(getattr(decision, "reason", "approval_required")),
-                policy_ref=getattr(decision, "policy_ref", None),
-                risk_level=rule.risk_level,
-                rule=rule,
-            )
-        return _ApprovalGate(
-            reason="tool_spec_approval_required",
-            policy_ref=f"tool_spec:{tool.ref}",
-            risk_level=rule.risk_level,
-            rule=rule,
+    ) -> ToolApprovalGate | None:
+        return evaluate_tool_approval(
+            self.ctx,
+            tool_ref=tool.ref,
+            policy=tool.policy,
+            checkpoint_gateway=self.approval_checkpoint_gateway,
+            request={"run_id": run_id},
+            details={
+                "tool_call_id": tool_call_id,
+                "tool_type": tool.source_kind,
+                "parameters": arguments,
+            },
         )
 
     async def _start(
@@ -457,7 +425,7 @@ class ToolInvocationService:
         tool_call_id: str,
         caller_key: str,
         stored_key: str,
-        gate: _ApprovalGate,
+        gate: ToolApprovalGate,
     ) -> ToolInvocation:
         if self.approvals is None:
             await self._fail_run(run_id, "APPROVAL_UNAVAILABLE", "This tool requires approval")

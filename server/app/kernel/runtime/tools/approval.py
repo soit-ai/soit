@@ -49,6 +49,77 @@ def tool_approval_rule(policy: dict[str, Any] | None) -> ToolApprovalRule:
     )
 
 
+@dataclass(frozen=True)
+class ToolApprovalGate:
+    """Why one tool call must wait for a decision before it runs."""
+
+    reason: str
+    policy_ref: str | None
+    risk_level: str
+    rule: ToolApprovalRule
+    decision: Any | None = None
+    """The checkpoint gateway's decision, when one was consulted."""
+
+    @property
+    def approval_payload(self) -> dict[str, Any]:
+        return dict(getattr(self.decision, "approval_payload", None) or {})
+
+
+def evaluate_tool_approval(
+    ctx: RequestContext,
+    *,
+    tool_ref: str,
+    policy: dict[str, Any] | None,
+    checkpoint_gateway: Any | None = None,
+    risk_level: str | None = None,
+    request: dict[str, Any] | None = None,
+    details: dict[str, Any] | None = None,
+) -> ToolApprovalGate | None:
+    """Decide whether one call of ``tool_ref`` must be approved before it runs.
+
+    Every path that runs a tool on someone's behalf asks here: the tool
+    invocation API and MCP, an agent's tool calls, and a workflow's tool,
+    HTTP and registry nodes. The ToolSpec rule requires approval, or the
+    checkpoint gateway does when one is installed; ``None`` means the call
+    may run. ``risk_level`` is the caller's own estimate, used only when the
+    ToolSpec does not require approval itself.
+    """
+
+    rule = tool_approval_rule(policy)
+    level = rule.risk_level if rule.required or not risk_level else risk_level
+    decision = None
+    if checkpoint_gateway is not None:
+        decision = checkpoint_gateway.evaluate(
+            ctx,
+            {
+                "action": "invoke",
+                "resource_type": "tool",
+                "resource_ref": tool_ref,
+                "risk_level": level,
+                "title": f"Approve tool call: {tool_ref}",
+                **(request or {}),
+                "details": {"tool_ref": tool_ref, **(details or {})},
+            },
+        )
+    if bool(getattr(decision, "requires_approval", False)):
+        return ToolApprovalGate(
+            reason=str(getattr(decision, "reason", None) or "approval_required"),
+            policy_ref=getattr(decision, "policy_ref", None),
+            risk_level=level,
+            rule=rule,
+            decision=decision,
+        )
+    if rule.required:
+        return ToolApprovalGate(
+            reason="tool_spec_approval_required",
+            policy_ref=f"tool_spec:{tool_ref}",
+            risk_level=level,
+            rule=rule,
+            decision=decision,
+        )
+    return None
+
+
 def resolve_tool_policy(
     *,
     tool_ref: str,

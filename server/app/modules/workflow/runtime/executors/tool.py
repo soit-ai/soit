@@ -16,8 +16,8 @@ from app.kernel.runtime.runs.tool_calls import (
     summarize_tool_payload,
 )
 from app.kernel.runtime.tools.approval import (
+    evaluate_tool_approval,
     resolve_tool_policy,
-    tool_approval_rule,
 )
 from app.modules.workflow.runtime.executors.base import (
     ExecutionContext,
@@ -91,6 +91,35 @@ class ToolNodeExecutor(NodeExecutor):
             parameters = {
                 k: v for k, v in inputs.items() if k not in ("tool_ref", "tool")
             }
+        return await self.invoke(
+            node,
+            context,
+            tool_ref=str(tool_ref),
+            parameters=parameters,
+            strict_registry=registry_only,
+            risk_level=str(inputs.get("risk_level") or node.get("risk_level") or "normal"),
+        )
+
+    async def invoke(
+        self,
+        node: dict[str, Any],
+        context: ExecutionContext,
+        *,
+        tool_ref: str,
+        parameters: dict[str, Any],
+        strict_registry: bool,
+        risk_level: str = "normal",
+        raw_result: bool = False,
+    ) -> dict[str, Any]:
+        """Run one tool call for ``node`` through approval, the ledger and the tool gateway.
+
+        The tool node, the HTTP node and registry-backed nodes all call tools
+        here, so none of them reaches the tool gateway without the approval
+        check. ``raw_result`` returns the tool's result as it came, for nodes
+        whose output contract predates the tool node's.
+        """
+        if not context.tool_port:
+            raise ValidationError("Tool port not available")
         node_id = str(node.get("id") or "tool")
         resuming_approval = context.resume_approval_node_id == node_id
         node_attempt_step_id = str(context.step_id or "untraced")
@@ -214,156 +243,127 @@ class ToolNodeExecutor(NodeExecutor):
             ctx=context.ctx,
             tool_port=context.tool_port,
         )
-        approval_rule = tool_approval_rule(tool_policy)
-        approval_gateway = context.approval_checkpoint_gateway
-        if not resuming_approval and (
-            approval_gateway is not None or approval_rule.required
-        ):
-            requested_risk_level = str(
-                inputs.get("risk_level") or node.get("risk_level") or "normal"
-            )
-            risk_level = (
-                approval_rule.risk_level
-                if approval_rule.required
-                else requested_risk_level
-            )
-            approval_request = {
-                "action": "invoke",
-                "resource_type": "tool",
-                "resource_ref": tool_ref,
-                "risk_level": risk_level,
-                "run_id": context.run_id,
-                "task_id": context.task_id,
-                "thread_id": context.thread_id,
-                "agent_id": context.agent_id,
-                "title": f"Approve tool call: {tool_ref}",
-                "details": {
-                    "node_id": node.get("id"),
-                    "tool_ref": tool_ref,
-                    "parameters": parameters,
+        gate = (
+            None
+            if resuming_approval
+            else evaluate_tool_approval(
+                context.ctx,
+                tool_ref=tool_ref,
+                policy=tool_policy,
+                checkpoint_gateway=context.approval_checkpoint_gateway,
+                risk_level=risk_level,
+                request={
+                    "run_id": context.run_id,
+                    "task_id": context.task_id,
+                    "thread_id": context.thread_id,
+                    "agent_id": context.agent_id,
                 },
+                details={"node_id": node.get("id"), "parameters": parameters},
+            )
+        )
+        if gate is not None:
+            approval_status = str(getattr(gate.decision, "task_status", None) or "waiting_approval")
+            policy_ref = gate.policy_ref
+            reason = gate.reason
+            risk_level = gate.risk_level
+            approval_payload = gate.approval_payload or {
+                "title": f"Approve tool call: {tool_ref}",
+                "risk_level": risk_level,
             }
-            decision = (
-                approval_gateway.evaluate(context.ctx, approval_request)
-                if approval_gateway is not None
-                else None
-            )
-            gateway_requires_approval = bool(
-                getattr(decision, "requires_approval", False)
-            )
-            if approval_rule.required or gateway_requires_approval:
-                approval_status = str(getattr(decision, "task_status", None) or "waiting_approval")
-                policy_ref = (
-                    getattr(decision, "policy_ref", None)
-                    if gateway_requires_approval
-                    else f"tool_spec:{tool_ref}"
-                )
-                reason = (
-                    str(getattr(decision, "reason", "approval_required"))
-                    if gateway_requires_approval
-                    else "tool_spec_approval_required"
-                )
-                approval_payload = dict(
-                    getattr(decision, "approval_payload", None)
-                    or {
-                        "title": f"Approve tool call: {tool_ref}",
-                        "risk_level": risk_level,
-                    }
-                )
-                metadata = {
-                    "source": "workflow.tool_node",
-                    "node_id": node.get("id"),
-                    "reason": reason,
-                    "policy_ref": policy_ref,
-                    "risk_level": risk_level,
-                }
-                if tool_execution_service is not None and tool_run_step_id:
-                    waiting_claim = await tool_execution_service.prepare_waiting_approval(
-                        ToolExecutionCommand(
-                            run_id=context.run_id,
-                            run_step_id=tool_run_step_id,
-                            tool_call_id=tool_call_id,
-                            tool_ref=tool_ref,
-                            arguments=parameters,
-                            idempotency_key=f"tool:{context.run_id}:{tool_call_id}",
-                            created_by=context.ctx.user_id,
-                        )
+            metadata = {
+                "source": "workflow.tool_node",
+                "node_id": node.get("id"),
+                "reason": reason,
+                "policy_ref": policy_ref,
+                "risk_level": risk_level,
+            }
+            if tool_execution_service is not None and tool_run_step_id:
+                waiting_claim = await tool_execution_service.prepare_waiting_approval(
+                    ToolExecutionCommand(
+                        run_id=context.run_id,
+                        run_step_id=tool_run_step_id,
+                        tool_call_id=tool_call_id,
+                        tool_ref=tool_ref,
+                        arguments=parameters,
+                        idempotency_key=f"tool:{context.run_id}:{tool_call_id}",
+                        created_by=context.ctx.user_id,
                     )
-                    tool_run_step_id = waiting_claim.run_step.id
-                    await context.trace_writer.update_step_metrics(
-                        tool_run_step_id,
-                        build_tool_metrics(
-                            status=approval_status,
-                            metadata=metadata,
-                        ),
-                    )
-                if linked_response:
-                    await context.response_service.append_event(
-                        response=linked_response,
-                        event_type="tool.call.requested",
-                        payload={
-                            "response_id": linked_response.id,
-                            "run_id": linked_response.run_id,
-                            "tool_call_id": tool_call_id,
-                            "tool_name": tool_ref,
-                            "tool_type": "builtin",
-                            "step_id": tool_run_step_id,
-                            "status": "requested",
-                            "arguments": summarize_parameters(parameters),
-                        },
-                        source="workflow",
-                    )
-                    await context.response_service.append_event(
-                        response=linked_response,
-                        event_type="tool.call.approval_required",
-                        payload={
-                            "response_id": linked_response.id,
-                            "run_id": linked_response.run_id,
-                            "tool_call_id": tool_call_id,
-                            "tool_name": tool_ref,
-                            "tool_type": "builtin",
-                            "step_id": tool_run_step_id,
-                            "status": approval_status,
-                            "policy_ref": policy_ref,
+                )
+                tool_run_step_id = waiting_claim.run_step.id
+                await context.trace_writer.update_step_metrics(
+                    tool_run_step_id,
+                    build_tool_metrics(
+                        status=approval_status,
+                        metadata=metadata,
+                    ),
+                )
+            if linked_response:
+                await context.response_service.append_event(
+                    response=linked_response,
+                    event_type="tool.call.requested",
+                    payload={
+                        "response_id": linked_response.id,
+                        "run_id": linked_response.run_id,
+                        "tool_call_id": tool_call_id,
+                        "tool_name": tool_ref,
+                        "tool_type": "builtin",
+                        "step_id": tool_run_step_id,
+                        "status": "requested",
+                        "arguments": summarize_parameters(parameters),
+                    },
+                    source="workflow",
+                )
+                await context.response_service.append_event(
+                    response=linked_response,
+                    event_type="tool.call.approval_required",
+                    payload={
+                        "response_id": linked_response.id,
+                        "run_id": linked_response.run_id,
+                        "tool_call_id": tool_call_id,
+                        "tool_name": tool_ref,
+                        "tool_type": "builtin",
+                        "step_id": tool_run_step_id,
+                        "status": approval_status,
+                        "policy_ref": policy_ref,
+                        "reason": reason,
+                        "approval": approval_payload,
+                    },
+                    source="workflow",
+                )
+            if context.approval_ledger is not None:
+                # The node pauses here; the record is what lets someone who
+                # was not watching find it, read it and answer it.
+                await context.approval_ledger.record_pending(
+                    context.ctx,
+                    ApprovalRecord(
+                        run_id=context.run_id,
+                        task_id=context.task_id,
+                        thread_id=context.thread_id,
+                        agent_id=context.agent_id,
+                        title=f"Approve tool call: {tool_ref}",
+                        policy_ref=policy_ref,
+                        tool_call_id=tool_call_id,
+                        details={
+                            "node_id": node.get("id"),
+                            "tool_ref": tool_ref,
+                            "parameters": parameters,
                             "reason": reason,
-                            "approval": approval_payload,
+                            "risk_level": risk_level,
                         },
-                        source="workflow",
-                    )
-                if context.approval_ledger is not None:
-                    # The node pauses here; the record is what lets someone who
-                    # was not watching find it, read it and answer it.
-                    await context.approval_ledger.record_pending(
-                        context.ctx,
-                        ApprovalRecord(
-                            run_id=context.run_id,
-                            task_id=context.task_id,
-                            thread_id=context.thread_id,
-                            agent_id=context.agent_id,
-                            title=f"Approve tool call: {tool_ref}",
-                            policy_ref=policy_ref,
-                            tool_call_id=tool_call_id,
-                            details={
-                                "node_id": node.get("id"),
-                                "tool_ref": tool_ref,
-                                "parameters": parameters,
-                                "reason": reason,
-                                "risk_level": risk_level,
-                            },
-                            **approval_rule.assignment(utc_now()),
-                        ),
-                    )
+                        **gate.rule.assignment(utc_now()),
+                    ),
+                )
 
-                output = {
-                    "status": approval_status,
-                    "approval": approval_payload,
-                    "metadata": metadata,
-                    "tool_call_id": tool_call_id,
-                    "tool_run_step_id": tool_run_step_id,
-                }
-                if linked_response:
-                    output["response_id"] = linked_response.id
-                return output
+            output = {
+                "status": approval_status,
+                "approval": approval_payload,
+                "metadata": metadata,
+                "tool_call_id": tool_call_id,
+                "tool_run_step_id": tool_run_step_id,
+            }
+            if linked_response:
+                output["response_id"] = linked_response.id
+            return output
 
         if resuming_approval and context.resume_approval_status != "approved":
             # Rejected, canceled or expired: the waiting call is closed
@@ -460,7 +460,7 @@ class ToolNodeExecutor(NodeExecutor):
                     parameters=parameters,
                     run_id=context.run_id,
                     ctx=context.ctx,
-                    strict_registry=registry_only,
+                    strict_registry=strict_registry,
                     tool_call_id=tool_call_id,
                     idempotency_key=f"tool:{context.run_id}:{tool_call_id}",
                     run_step_id=tool_run_step_id,
@@ -632,9 +632,9 @@ class ToolNodeExecutor(NodeExecutor):
             )
 
         output = {
-            "result": result_payload,
+            "result": response.result if raw_result else result_payload,
             "metadata": response_metadata,
         }
-        if linked_response:
+        if linked_response and not raw_result:
             output["response_id"] = linked_response.id
         return output
