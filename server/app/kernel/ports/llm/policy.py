@@ -6,6 +6,7 @@ LLM port policies: timeout/retry/rate-limit/audit.
 import asyncio
 import contextlib
 import inspect
+import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -47,6 +48,7 @@ from app.kernel.ports.llm.interface import (
     LLMRuntimeTarget,
     ProviderCallError,
     RerankResponse,
+    ToolCall,
 )
 from app.kernel.ports.llm.runtime_config import validate_image_request
 from app.kernel.ports.llm.usage_estimate import GeneratedText, estimate_prompt_tokens
@@ -693,6 +695,70 @@ def _stream_cut_point(pending: str) -> int | None:
     return whitespace + 1 if whitespace > 0 else len(pending)
 
 
+class _StreamToolCalls:
+    """The tool calls of one streamed answer, assembled from its chunks.
+
+    Every stream keeps one, so the step can record which calls the model
+    emitted. When outbound content safety is on, the stream also holds the
+    calls back: a client runs the calls a model emits (a shell command, a
+    file edit), so their arguments are judged before the client sees any of
+    them, and they are released whole with the stream's last chunk. Adapters
+    send whole calls at that point too, and those win over the reassembled
+    fragments.
+    """
+
+    def __init__(self) -> None:
+        self._parts: dict[int, dict[str, str]] = {}
+        self._whole: list[ToolCall] | None = None
+
+    def observe(self, chunk: ChatStreamChunk) -> None:
+        for delta in chunk.tool_call_deltas or []:
+            part = self._parts.setdefault(delta.index, {"id": "", "name": "", "arguments": ""})
+            if delta.id:
+                part["id"] = delta.id
+            if delta.name:
+                part["name"] = delta.name
+            part["arguments"] += delta.arguments_delta
+        if chunk.tool_calls:
+            self._whole = list(chunk.tool_calls)
+
+    @staticmethod
+    def hold(chunk: ChatStreamChunk) -> None:
+        """Keep the chunk's calls from the consumer until they are whole."""
+        chunk.tool_call_deltas = None
+        chunk.tool_calls = None
+
+    def calls(self) -> list[ToolCall]:
+        if self._whole is not None:
+            return self._whole
+        calls: list[ToolCall] = []
+        for index in sorted(self._parts):
+            part = self._parts[index]
+            try:
+                arguments = json.loads(part["arguments"]) if part["arguments"] else {}
+            except ValueError:
+                arguments = {}
+            calls.append(
+                ToolCall(
+                    id=part["id"],
+                    name=part["name"],
+                    arguments=arguments if isinstance(arguments, dict) else {},
+                )
+            )
+        return calls
+
+
+def _tool_call_record(calls: list[ToolCall] | None) -> dict[str, Any]:
+    """The tool calls a model emitted, as its step records them: ids and names.
+
+    Arguments stay out of the record: they are content, judged by content
+    safety on the way out, and kept only where the run keeps content.
+    """
+    if not calls:
+        return {}
+    return {"tool_calls": [{"id": call.id, "name": call.name} for call in calls]}
+
+
 def _chunk_carries_signal(chunk: ChatStreamChunk) -> bool:
     """Whether a chunk means something to the consumer besides its text."""
 
@@ -904,7 +970,13 @@ class LLMPolicyGateway(LLMPort):
                 direction=SafetyDirection.INBOUND,
                 evidence=evidence,
             )
-            if content == message.content:
+            # The calls an assistant turn made carry text too (a command, a
+            # file's new content), and a client replays them on every turn.
+            calls = getattr(message, "tool_calls", None)
+            inspected_calls = await self._inspect_tool_calls(
+                calls, direction=SafetyDirection.INBOUND, evidence=evidence
+            )
+            if content == message.content and inspected_calls is calls:
                 inspected.append(message)
                 continue
             changed = True
@@ -913,12 +985,49 @@ class LLMPolicyGateway(LLMPort):
                     role=message.role,
                     content=content,
                     tool_call_id=getattr(message, "tool_call_id", None),
-                    tool_calls=getattr(message, "tool_calls", None),
+                    tool_calls=inspected_calls,
                     name=getattr(message, "name", None),
                     images=getattr(message, "images", None),
                 )
             )
         return inspected if changed else messages
+
+    async def _inspect_tool_calls(
+        self,
+        calls: list[ToolCall] | None,
+        *,
+        direction: SafetyDirection,
+        evidence: list[dict[str, Any]],
+    ) -> list[ToolCall] | None:
+        """Judge each call's arguments as the text they are.
+
+        Returns the same list when nothing changed. A redaction rewrites the
+        arguments; when the redacted text is no longer a JSON object, the
+        call keeps it under ``redacted`` rather than passing the original on.
+        """
+        if self.content_safety is None or not calls:
+            return calls
+        result: list[ToolCall] = []
+        changed = False
+        for call in calls:
+            text = json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)
+            inspected = await self._inspect(text, direction=direction, evidence=evidence)
+            if inspected == text or inspected is None:
+                result.append(call)
+                continue
+            changed = True
+            try:
+                arguments = json.loads(inspected)
+            except ValueError:
+                arguments = None
+            result.append(
+                ToolCall(
+                    id=call.id,
+                    name=call.name,
+                    arguments=arguments if isinstance(arguments, dict) else {"redacted": inspected},
+                )
+            )
+        return result if changed else calls
 
     async def _resolve_call_route(
         self,
@@ -1430,6 +1539,11 @@ class LLMPolicyGateway(LLMPort):
                         direction=SafetyDirection.OUTBOUND,
                         evidence=safety_evidence,
                     )
+                    response.tool_calls = await self._inspect_tool_calls(
+                        response.tool_calls,
+                        direction=SafetyDirection.OUTBOUND,
+                        evidence=safety_evidence,
+                    )
                 span.set_attribute("gen_ai.response.model", response.model or model)
                 span.set_attribute("gen_ai.usage.input_tokens", response.tokens_prompt)
                 span.set_attribute("gen_ai.usage.output_tokens", response.tokens_completion)
@@ -1505,6 +1619,7 @@ class LLMPolicyGateway(LLMPort):
                 "provider_kind": identity["provider_kind"],
                 "upstream_model": identity["upstream_model"],
                 **({"content_safety": safety_evidence} if safety_evidence else {}),
+                **(_tool_call_record(response.tool_calls) if status == "succeeded" else {}),
             },
             error_code=error_code,
             error_message=error_message,
@@ -1601,6 +1716,8 @@ class LLMPolicyGateway(LLMPort):
             if self.content_safety is not None and self.inspect_outbound
             else None
         )
+        stream_calls = _StreamToolCalls()
+        calls_released = False
 
         def observe(chunk: ChatStreamChunk) -> None:
             nonlocal tokens_prompt, tokens_completion, model_used, runtime_target, usage_final
@@ -1625,16 +1742,30 @@ class LLMPolicyGateway(LLMPort):
                 tool_call_deltas=chunk.tool_call_deltas,
                 tool_calls=chunk.tool_calls,
             )
+            stream_calls.observe(chunk)
 
         async def release(chunk: ChatStreamChunk) -> ChatStreamChunk | None:
-            # Text reaches the consumer only once it has been inspected; the
-            # chunk's other signals (tool calls, usage, completion) pass as-is.
+            # Text and tool calls reach the consumer only once they have been
+            # inspected; the chunk's other signals (usage, completion) pass
+            # as-is.
+            nonlocal calls_released
             if outbound is None:
                 return chunk
             if chunk.delta:
                 chunk.delta = await outbound.feed(chunk.delta)
+            _StreamToolCalls.hold(chunk)
             if chunk.done or chunk.finish_reason:
                 chunk.delta = (chunk.delta or "") + await outbound.flush()
+                if not calls_released:
+                    calls_released = True
+                    chunk.tool_calls = (
+                        await self._inspect_tool_calls(
+                            stream_calls.calls(),
+                            direction=SafetyDirection.OUTBOUND,
+                            evidence=safety_evidence,
+                        )
+                        or None
+                    )
             if chunk.delta or _chunk_carries_signal(chunk):
                 return chunk
             return None
@@ -1697,6 +1828,7 @@ class LLMPolicyGateway(LLMPort):
                         "provider_kind": identity["provider_kind"],
                         "upstream_model": identity["upstream_model"],
                         **({"content_safety": safety_evidence} if safety_evidence else {}),
+                        **_tool_call_record(stream_calls.calls()),
                     },
                     error_code=error_code,
                     error_message=error_message,

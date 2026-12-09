@@ -359,6 +359,16 @@ record for operators.
 
 ### Security
 
+- Content safety judges the tool calls a model makes, not only its text. A
+  call's arguments are inspected before the caller sees them, through the
+  OpenAI- and Anthropic-compatible gateways and SOIT's own agents alike: a
+  secret in a shell command is redacted, or the call refused, by the same
+  policy as the reply. Earlier calls sent back in the history are inspected
+  on the way in. Each model step records the ids and names of the calls it
+  made (`tool_calls` in its metrics); arguments follow the run's content
+  capture. With outbound inspection on (the default), a streamed reply's
+  tool calls now arrive whole with its last chunk instead of fragment by
+  fragment.
 - Queued work is admitted again before it runs. A durable agent interaction
   (a queued or approval-resumed run, a retried task, a schedule's firing)
   used to run on the request context recorded when it was accepted, so a run

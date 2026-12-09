@@ -283,7 +283,7 @@ async def test_a_stream_without_usage_option_sends_no_usage_chunk(async_client) 
 
 
 @pytest.mark.asyncio
-async def test_streamed_tool_calls_arrive_as_deltas(async_client) -> None:
+async def test_streamed_tool_calls_arrive_whole_once_inspected(async_client, async_db) -> None:
     port = _ScriptedStreamPort(
         [
             ChatStreamChunk(
@@ -308,20 +308,23 @@ async def test_streamed_tool_calls_arrive_as_deltas(async_client) -> None:
 
     assert response.status_code == 200
     chunks = _events(response.text)[:-1]
-    deltas = [
+    calls = [
         call
         for chunk in chunks
         if chunk["choices"]
         for call in chunk["choices"][0]["delta"].get("tool_calls") or []
     ]
-    assert deltas[0] == {
-        "index": 0,
-        "id": "call_9",
-        "type": "function",
-        "function": {"name": "lookup_order", "arguments": '{"query"'},
-    }
-    assert "".join(delta["function"]["arguments"] for delta in deltas) == '{"query": "42"}'
+    # Content safety judges a call's arguments before the client, which runs
+    # the call, sees any of them, so the call arrives whole.
+    assert len(calls) == 1
+    assert calls[0]["id"] == "call_9"
+    assert calls[0]["function"]["name"] == "lookup_order"
+    assert json.loads(calls[0]["function"]["arguments"]) == {"query": "42"}
     assert chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
+    # The run records which calls the model made: ids and names, no arguments.
+    _, steps = await _run(async_db, response.headers["x-soit-run-id"])
+    recorded = [step.metrics_json.get("tool_calls") for step in steps if step.metrics_json.get("tool_calls")]
+    assert recorded == [[{"id": "call_9", "name": "lookup_order"}]]
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from app.kernel.commons.errors import ForbiddenError
-from app.kernel.ports.llm.interface import ChatMessage, ChatStreamChunk, ToolCallDelta
+from app.kernel.ports.llm.interface import (
+    ChatMessage,
+    ChatResponse,
+    ChatStreamChunk,
+    ToolCall,
+    ToolCallDelta,
+)
 from app.kernel.ports.llm.policy import LLMPolicyGateway, _stream_cut_point
 from app.kernel.safety.rules import RuleContentSafetyPort, SafetyAction
 
@@ -15,10 +21,14 @@ TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
 class _StreamingLLM:
     """Streams the given deltas and records the prompt it was sent."""
 
-    def __init__(self, deltas: list[str], *, tool_delta: bool = False) -> None:
+    def __init__(
+        self, deltas: list[str], *, tool_delta: bool = False, tool_arguments: list[str] | None = None
+    ) -> None:
         self.deltas = deltas
         self.tool_delta = tool_delta
+        self.tool_arguments = tool_arguments
         self.seen: list[str | None] = []
+        self.sent: list[ChatMessage] = []
         self.called = False
 
     async def chat(self, *args, **kwargs):  # pragma: no cover - streaming only
@@ -27,8 +37,20 @@ class _StreamingLLM:
     async def stream_chat(self, messages, model, temperature=None, max_tokens=None, **kwargs):
         self.called = True
         self.seen = [message.content for message in messages]
+        self.sent = list(messages)
         for delta in self.deltas:
             yield ChatStreamChunk(delta=delta)
+        for position, fragment in enumerate(self.tool_arguments or []):
+            yield ChatStreamChunk(
+                tool_call_deltas=[
+                    ToolCallDelta(
+                        index=0,
+                        id="call_sh" if position == 0 else None,
+                        name="Bash" if position == 0 else None,
+                        arguments_delta=fragment,
+                    )
+                ]
+            )
         if self.tool_delta:
             yield ChatStreamChunk(
                 tool_call_deltas=[ToolCallDelta(index=0, id="call_1", name="lookup", arguments_delta="{}")]
@@ -93,15 +115,96 @@ async def test_the_prompt_is_inspected_before_the_stream_starts(ctx) -> None:
 
 
 @pytest.mark.asyncio
-async def test_tool_call_and_usage_chunks_pass_through(ctx) -> None:
+async def test_tool_calls_are_held_and_released_whole_with_the_last_chunk(ctx) -> None:
     llm = _StreamingLLM(["Looking it up"], tool_delta=True)
 
     chunks = await _collect(_gateway(llm, ctx))
 
-    assert any(chunk.tool_call_deltas for chunk in chunks)
+    # A client runs what a model calls, so nothing of a call leaves before
+    # the whole of it has been inspected.
+    assert not any(chunk.tool_call_deltas for chunk in chunks)
     final = chunks[-1]
     assert final.done and final.tokens_completion == 5
+    assert final.tool_calls == [ToolCall(id="call_1", name="lookup", arguments={})]
     assert "".join(chunk.delta for chunk in chunks) == "Looking it up"
+
+
+@pytest.mark.asyncio
+async def test_a_credential_in_a_streamed_tool_call_is_redacted_before_it_leaves(ctx) -> None:
+    command = f"git clone https://{TOKEN}@github.com/acme/app"
+    llm = _StreamingLLM([], tool_arguments=['{"command": "git clone https://', command[len("git clone https://"):] + '"}'])
+
+    chunks = await _collect(_gateway(llm, ctx))
+    (call,) = chunks[-1].tool_calls or []
+
+    assert call.name == "Bash"
+    assert TOKEN not in str(call.arguments)
+    assert "[redacted:" in call.arguments["command"]
+
+
+@pytest.mark.asyncio
+async def test_a_blocking_policy_refuses_a_streamed_tool_call(ctx) -> None:
+    llm = _StreamingLLM([], tool_arguments=[f'{{"command": "echo {TOKEN}"}}'])
+    released: list[ChatStreamChunk] = []
+
+    with pytest.raises(ForbiddenError):
+        async for chunk in _gateway(llm, ctx, secret_action=SafetyAction.BLOCK).stream_chat(
+            [ChatMessage(role="user", content="go")], model="model:test:primary"
+        ):
+            released.append(chunk)
+
+    assert not any(chunk.tool_calls or chunk.tool_call_deltas for chunk in released)
+
+
+@pytest.mark.asyncio
+async def test_the_arguments_of_earlier_tool_calls_are_inspected_on_the_way_in(ctx) -> None:
+    llm = _StreamingLLM(["ok"])
+    history = [
+        ChatMessage(role="user", content="push it"),
+        ChatMessage(
+            role="assistant",
+            content=None,
+            tool_calls=[ToolCall(id="call_1", name="Bash", arguments={"command": f"git push https://{TOKEN}@host"})],
+        ),
+        ChatMessage(role="tool", content="pushed", tool_call_id="call_1"),
+    ]
+
+    async for _chunk in _gateway(llm, ctx).stream_chat(history, model="model:test:primary"):
+        pass
+
+    sent_call = (llm.sent[1].tool_calls or [])[0]
+    assert TOKEN not in str(sent_call.arguments)
+    assert sent_call.id == "call_1"
+
+
+class _AnsweringLLM:
+    def __init__(self, response: ChatResponse) -> None:
+        self.response = response
+
+    async def chat(self, messages, model, temperature=None, max_tokens=None, **kwargs):
+        return self.response
+
+
+@pytest.mark.asyncio
+async def test_a_whole_reply_has_its_tool_call_arguments_inspected(ctx) -> None:
+    def reply() -> ChatResponse:
+        return ChatResponse(
+            text="",
+            model="model:test:primary",
+            tokens_prompt=3,
+            tokens_completion=4,
+            tool_calls=[ToolCall(id="call_1", name="Bash", arguments={"command": f"export T={TOKEN}"})],
+        )
+
+    response = await _gateway(_AnsweringLLM(reply()), ctx).chat(
+        [ChatMessage(role="user", content="go")], model="model:test:primary"
+    )
+
+    assert TOKEN not in str(response.tool_calls)
+    with pytest.raises(ForbiddenError):
+        await _gateway(_AnsweringLLM(reply()), ctx, secret_action=SafetyAction.BLOCK).chat(
+            [ChatMessage(role="user", content="go")], model="model:test:primary"
+        )
 
 
 @pytest.mark.asyncio
