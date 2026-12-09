@@ -2,26 +2,14 @@ import { LanguagesArr } from './language'
 
 // Define types for all translation files
 type TranslationKeys = {
-  agent: typeof import('./en-US/agent').default
   auth: typeof import('./en-US/auth').default
   common: typeof import('./en-US/common').default
-  layout: typeof import('./en-US/layout').default
-  login: typeof import('./en-US/login').default
   model: typeof import('./en-US/model').default
   chat: typeof import('./en-US/chat').default
   console: typeof import('./en-US/console').default
-  knowledge: typeof import('./en-US/knowledge').default
-  observe: typeof import('./en-US/observe').default
-  run: typeof import('./en-US/run').default
-  plugin: typeof import('./en-US/plugin').default
-  tools: typeof import('./en-US/tools').default
-  register: typeof import('./en-US/register').default
   workflow: typeof import('./en-US/workflow').default
   system: typeof import('./en-US/system').default
-  store: typeof import('./en-US/store').default
-  safe: typeof import('./en-US/safe').default
   notification: typeof import('./en-US/notification').default
-  task: typeof import('./en-US/task').default
 }
 
 // Convert nested objects to dot-separated string paths

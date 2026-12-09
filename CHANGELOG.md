@@ -298,6 +298,15 @@ record for operators.
 
 ### Removed
 
+- The console's translation catalogue keeps only the namespaces it reads.
+  Twelve namespaces left over from the earlier console (agent, knowledge,
+  plugin, run, safe, task, tools, observe, layout, login, store, register)
+  were loaded on every start and never read, and `billing` and `custom`
+  were not loaded at all; `common` and `model` keep the few keys still in
+  use. About 9,600 lines of locale files go, and each start loads eight
+  namespaces instead of twenty. Unused components (`BoxShell`,
+  `BoxToolbar`, `BoxAlert`, `BoxPageHeader`, `PagePlaceholder`,
+  `ToggleGroup`) are gone too.
 - `tenants.plan`, and `plan` in `POST /api/v1/tenants` and its response.
   Nothing in the runtime read it; plans and subscriptions belong to the cloud
   control plane, which grants features through entitlements. The migration

@@ -16,26 +16,14 @@ type ResourcesType = {
 }
 
 const NAMESPACES = [
-  'agent',
   'auth',
   'chat',
   'common',
   'console',
-  'knowledge',
-  'layout',
-  'login',
   'model',
-  'observe',
-  'run',
-  'plugin',
-  'tools',
-  'register',
   'workflow',
   'system',
-  'store',
-  'safe',
   'notification',
-  'task',
 ] as const
 
 // Load language resources on demand. The namespaces load in parallel: one
