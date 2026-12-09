@@ -298,6 +298,18 @@ record for operators.
 
 ### Removed
 
+- Milvus. Community stores knowledge vectors in PostgreSQL through pgvector,
+  which is now the default `VECTOR_BACKEND`; the quickstart's `postgres`
+  service runs `pgvector/pgvector:pg15` (the same PostgreSQL 15, so its data
+  volume opens unchanged) and the `milvus` and `etcd` services are gone. The
+  Milvus adapter, `pymilvus`, the `milvus-lite` extra and the `MILVUS_*`
+  settings move to SOIT Enterprise, which registers `VECTOR_BACKEND=milvus`
+  through a new extension point (`app/wiring/vector_backends.py`). A backend
+  name nothing registered is refused rather than answered from pgvector,
+  which would hold none of the vectors. Upgrading a Community install that
+  ran Milvus: rebuild each knowledge base's index after upgrading, so its
+  vectors are written to pgvector, or run SOIT Enterprise and keep
+  `VECTOR_BACKEND=milvus`.
 - Workspace credits: the credit balance, ledger and grants
   (`/api/v1/billing/credits/*`), the deduction priced from recorded costs,
   the low-balance alert, the `credit_rates_json`,

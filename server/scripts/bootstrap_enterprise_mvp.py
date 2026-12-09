@@ -49,6 +49,7 @@ from app.modules.workflow.application.schemas import WorkflowVersionCreate
 from app.modules.workflow.application.service import WorkflowService
 from app.modules.workflow.domain.models import Workflow, WorkflowVersion
 from app.modules.workflow.templates.ticket_triage import build_ticket_triage_template
+from app.settings.settings import settings
 from app.wiring.container import reset_container
 from app.wiring.services import build_identity_service, build_secrets_service
 
@@ -352,7 +353,7 @@ async def _ensure_knowledge(db: AsyncSession, ctx: RequestContext) -> tuple[Know
             knowledge_id=knowledge.id,
             name="enterprise-mvp-primary",
             is_primary=True,
-            provider="milvus",
+            provider=settings.vector_backend,
             collection_name=f"kb_{knowledge.id}_enterprise_mvp",
             embedding_model_ref="model:test:embedding",
             dimension=3,

@@ -378,8 +378,8 @@ class IndexCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     """Index name."""
 
-    provider: str = Field(default="milvus")
-    """Vector provider."""
+    provider: str | None = None
+    """Vector provider; defaults to the deployment's configured vector store."""
 
     embedding_model_ref: str
     """Embedding model reference."""

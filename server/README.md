@@ -16,8 +16,8 @@ runtime observability on a multi-tenant, front/back separated architecture.
 
 The backend is Python 3.12 with FastAPI, SQLModel/SQLAlchemy, and Alembic, with
 asyncio worker processes for durable execution, outbox dispatch, ingestion and
-schedules, backed by PostgreSQL, Redis, Milvus, MinIO, and Vault, with
-OpenTelemetry-compatible tracing. Quality tooling is `ruff`, `pyright`, and
+schedules, backed by PostgreSQL (with pgvector for knowledge vectors), Redis,
+MinIO, and Vault, with OpenTelemetry-compatible tracing. Quality tooling is `ruff`, `pyright`, and
 `pytest` via `uv`.
 
 For the authoritative architecture and structure documentation, start with:

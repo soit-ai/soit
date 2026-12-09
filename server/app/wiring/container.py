@@ -853,12 +853,9 @@ class Container:
             from app.adapters.vector.memory import InMemoryVectorPort
             return InMemoryVectorPort()
 
-        if settings.vector_backend == "pgvector":
-            from app.adapters.vector.pgvector import PgVectorPort
-            return PgVectorPort()
+        from app.wiring.vector_backends import create_vector_backend
 
-        from app.adapters.vector.milvus import MilvusVectorPort
-        return MilvusVectorPort()
+        return create_vector_backend(settings.vector_backend)
 
     def _create_storage_port(self) -> StoragePort:
         """Create Storage gateway instance.

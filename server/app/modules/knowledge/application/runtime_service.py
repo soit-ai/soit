@@ -97,6 +97,13 @@ def _upload_limit() -> int:
     return settings.knowledge_upload_max_bytes
 
 
+def _vector_backend() -> str:
+    """The vector store this deployment indexes into, recorded on each index."""
+    from app.settings.settings import settings
+
+    return settings.vector_backend
+
+
 def _upload_too_large(limit: int) -> ValidationError:
     return ValidationError(
         f"The document exceeds the {limit} byte upload limit",
@@ -413,7 +420,7 @@ class KnowledgeRuntimeService:
                     knowledge_id=knowledge.id,
                     name="default",
                     is_primary=True,
-                    provider="milvus",
+                    provider=_vector_backend(),
                     embedding_model_ref=knowledge_in.default_embedding_model_ref,
                     dimension=0,
                     metric_type="cosine",
@@ -1241,7 +1248,7 @@ class KnowledgeRuntimeService:
             knowledge_id=knowledge_id,
             name=index_in.name,
             is_primary=is_primary,
-            provider=index_in.provider,
+            provider=index_in.provider or _vector_backend(),
             embedding_model_ref=index_in.embedding_model_ref,
             dimension=index_in.dimension,
             metric_type=index_in.metric_type,
@@ -1962,6 +1969,10 @@ class KnowledgeRuntimeService:
             await self.index_builder.rebuild_index(index, run_id=run_id)
             if run_id:
                 index.last_run_id = run_id
+            # A rebuild writes to the store configured now, which is how an
+            # index built in another store (Milvus, before it left Community)
+            # moves over.
+            index.provider = _vector_backend()
             index.last_error_code = None
             index.last_error_message = None
             index.updated_at = utc_now()

@@ -8,8 +8,8 @@ the Compose files in `docker/` and from the readiness gate in
 
 None of the reduced shapes below is a supported production deployment. The
 production settings validation (`validate_runtime_requirements` in
-`server/app/settings/settings.py`) refuses to start without Milvus, the Redis
-event bus, Vault and the dedicated outbox dispatcher, so the distance between
+`server/app/settings/settings.py`) refuses to start without the Redis event bus,
+Vault and the dedicated outbox dispatcher, so the distance between
 the demo shape and the production shape is exactly the list of services this
 page removes. The background of this page is a post on the project site,
 [I tried to cut our twelve-container stack down to four](https://soit.ai/en/blog/minimal-topology).
@@ -18,11 +18,9 @@ page removes. The background of this page is a post on the project site,
 
 | Service | Defined in | Role | What depends on it |
 | --- | --- | --- | --- |
-| `postgres` | `docker-compose.infra.yml` | The ledger: business data, runs, steps, tool calls, audit events and the outbox. | Everything. A hard readiness gate: `/health/ready` answers `503` without it. |
+| `postgres` | `docker-compose.infra.yml` | The ledger: business data, runs, steps, tool calls, audit events and the outbox. Also the vector store for knowledge retrieval: the `pgvector/pgvector:pg15` image ships the `vector` extension, and collections live as tables in the `vector_store` schema. | Everything. A hard readiness gate: `/health/ready` answers `503` without it. |
 | `redis` | `docker-compose.infra.yml` | Event bus between processes (`EVENT_BUS_BACKEND=redis`), permission cache, rate limiter, usage counters and budget reservations. | Every application service waits for it. |
 | `minio` and `minio-init` | `docker-compose.infra.yml` | Object storage for uploads, artifacts and knowledge documents. `minio-init` is a one-shot job that creates the bucket and exits. | Everything. A hard readiness gate, like PostgreSQL. |
-| `etcd` | `docker-compose.infra.yml` | The metadata store of Milvus itself, not a dependency of SOIT. | `milvus` only. |
-| `milvus` | `docker-compose.infra.yml` | Vector store for knowledge retrieval. | Knowledge bases. Readiness reports it but does not gate on it. |
 | `vault` | `docker-compose.infra.yml` | Secret values, in dev mode (values are lost when the container restarts). | Secrets, unless `SECRETS_BACKEND=sealed` (below). |
 | `migrate` | `docker-compose.app.yml` | One-shot job: waits for PostgreSQL, applies the Alembic migrations, exits. | `api` and the workers start only after it succeeds. |
 | `bootstrap` | `docker-compose.app.yml` | One-shot job: creates the admin user, tenant and workspace, exits. | The first sign-in. |
@@ -30,7 +28,7 @@ page removes. The background of this page is a post on the project site,
 | `web` | `docker-compose.app.yml` | The console. | The UI. |
 | `knowledge-ingest-worker` | `docker-compose.app.yml` | Chunks and embeds uploaded documents. | Knowledge ingestion. |
 | `outbox-dispatcher` | `docker-compose.app.yml` | Delivers events committed to the outbox to their consumers. | Usage aggregates, budget thresholds, notifications, task retries and observe counters (details below). |
-| `scheduler` | `docker-compose.app.yml` | Fires due schedules. Not part of the quickstart command. | Cron schedules. |
+| `scheduler` | `docker-compose.app.yml` | Fires due schedules. | Cron schedules. |
 
 `/health/ready` names the hard requirements: the database and the object
 storage answer `503` when unreachable, while the vector store is probed for at
@@ -50,22 +48,22 @@ docker compose -f docker/docker-compose.lite.yml up -d
 
 Five resident containers (`postgres` with pgvector, `redis`, `api`, `web`,
 `worker`) plus the one-shot `storage-init`, `migrate` and `bootstrap` jobs, and
-no `.env`. Compared with the full files: vectors live in PostgreSQL through
-pgvector instead of Milvus and etcd, files on a local volume instead of MinIO,
-secret values sealed in PostgreSQL with a key derived from `SECRET_KEY` instead
-of Vault, and one `worker` runs knowledge ingest, the outbox dispatcher and the
-scheduler together.
+no `.env`. Vectors live in PostgreSQL through pgvector, as in the full files.
+Compared with them: files on a local volume instead of MinIO, secret values
+sealed in PostgreSQL with a key derived from `SECRET_KEY` instead of Vault, and
+one `worker` runs knowledge ingest, the outbox dispatcher and the scheduler
+together.
 
 Nothing stops working, and the profile runs in production too. The trade is
-scale and where secrets live: vectors share PostgreSQL with everything else,
-and the sealed secret values are only as safe as `SECRET_KEY`, which must be
-backed up with the database and never changed. See
+where files and secrets live: files sit on one host volume, and the sealed
+secret values are only as safe as `SECRET_KEY`, which must be backed up with
+the database and never changed. See
 [docker/README.md](../docker/README.md#lite-profile).
 
-## Topology 2: the full files without vector retrieval
+## Topology 2: the full files without ingestion and schedules
 
 For a demo of chat, agents, tools, MCP servers, workflows, the gateway and the
-governance features, with no knowledge base. Start the bundled infrastructure
+governance features, with no new documents to ingest. Start the bundled infrastructure
 you still need, then the application, from the two files separately:
 
 ```bash
@@ -81,21 +79,18 @@ finds the infrastructure by service name.
 
 Use the two files, not `docker/docker-compose.yml` with a shorter service
 list: the quickstart entry point layers `docker-compose.deps.yml` over the
-application, which makes `api` depend on `milvus` being healthy, so
-`up -d api` on that file starts Milvus and etcd whether they are named or not.
+application, which makes `api` depend on every bundled infrastructure
+service, `vault` included, so `up -d api` on that file starts them whether
+they are named or not. In the variant without Vault below, that would start
+`vault` anyway.
 
 What stops working:
 
-- Knowledge bases: creating one, uploading documents, retrieval, the knowledge
-  retrieval node in workflows and agents bound to a knowledge base all fail,
-  because `MILVUS_HOST=milvus` does not resolve. `/health/ready` still answers
-  `200` with `"vector": "unavailable"`.
-- Document ingestion, since `knowledge-ingest-worker` is not started either.
+- Document ingestion, since `knowledge-ingest-worker` is not started.
+  Knowledge bases can still be created and searched, because their vectors
+  live in the bundled PostgreSQL, but uploaded documents stay queued and never
+  become searchable until the worker runs.
 - Schedules, since `scheduler` is not started.
-
-pgvector is not an option for the full files: the bundled `postgres:15` image
-does not ship the `vector` extension. A demo that needs knowledge retrieval
-without Milvus is what the lite profile is for.
 
 ### Variant: without Vault as well
 
@@ -147,7 +142,8 @@ curl http://localhost:9200/health/ready
 
 Expected: `api` healthy, `web` healthy, the one-shot jobs `Exited (0)`, and a
 readiness body of `{"status":"ready","database":"connected","storage":"connected","vector":"connected"}`,
-with `"vector":"unavailable"` when Milvus is not part of the stack. Then open
+with `"vector":"unavailable"` when the vector store cannot be reached, for
+example a PostgreSQL without the `vector` extension. Then open
 `http://localhost:5000` and sign in as the bootstrap admin
 (`admin@example.com` / `changeme123` unless overridden in `.env`).
 

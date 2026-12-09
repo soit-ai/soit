@@ -74,7 +74,7 @@ flowchart TB
   subgraph DataInfra["data and runtime infrastructure"]
     PostgreSQL["PostgreSQL<br/>business data · run ledger · outbox"]
     Redis["Redis<br/>cache · queues"]
-    Milvus["Milvus<br/>vector retrieval"]
+    PgVector["pgvector in PostgreSQL<br/>vector retrieval"]
     MinIO["MinIO<br/>object storage"]
     Vault["Vault<br/>secret management"]
     Workers["worker processes<br/>durable execution · outbox dispatch"]
@@ -93,7 +93,7 @@ flowchart TB
   Infra --> PostgreSQL
   Infra --> Redis
   Infra --> Workers
-  Vector --> Milvus
+  Vector --> PgVector
   Storage --> MinIO
   Secrets --> Vault
   LLM --> ModelProviders
@@ -180,7 +180,7 @@ flowchart TB
   subgraph RuntimeInfra["runtime infrastructure"]
     Postgres["PostgreSQL<br/>business data · run ledger · outbox"]
     Redis["Redis<br/>event bus · cache · rate limits"]
-    Milvus["Milvus<br/>vector collections"]
+    PgVector["pgvector in PostgreSQL<br/>vector collections"]
     MinIO["MinIO<br/>documents · artifacts"]
     Vault["Vault<br/>workspace secrets"]
   end
@@ -195,7 +195,7 @@ flowchart TB
   WebApp -->|"REST / WS / SSE"| API
   API --> Postgres
   API --> Redis
-  API --> Milvus
+  API --> PgVector
   API --> MinIO
   API --> Vault
   Redis --> Worker

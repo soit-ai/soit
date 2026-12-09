@@ -70,7 +70,7 @@ Compose agents from a unified capability registry: models, knowledge bases, work
 
 - Visual agent assembly console with versioning and release management, including a review state on drafts so work in progress is distinguishable from work waiting on somebody
 - DAG workflow editor with 8 core node types — input, LLM, knowledge retrieval, tool, condition, transform, variable assignment, and output — plus plugin-exported node types resolved through the plugin registry
-- Knowledge ingestion pipeline for PDF, DOCX, Markdown, and HTML, with chunking, embedding, and Milvus-backed retrieval, plus sources that keep a knowledge base in step with an S3-compatible bucket or a website on a schedule ([connectors guide](./docs/knowledge-connectors.md))
+- Knowledge ingestion pipeline for PDF, DOCX, Markdown, and HTML, with chunking, embedding, and retrieval from vectors kept in PostgreSQL through pgvector, plus sources that keep a knowledge base in step with an S3-compatible bucket or a website on a schedule ([connectors guide](./docs/knowledge-connectors.md))
 - MCP-friendly: any Model Context Protocol server resolves into the runtime tool registry without code changes. Transport is streamable HTTP. Protected servers are reached with OAuth 2.1 using authorization-server discovery (RFC 9728, RFC 8414 / OpenID Connect) and resource-bound tokens (RFC 8707), via the `client_credentials` grant — SOIT calls MCP servers on its own behalf, so the browser-based authorization-code flow is not implemented. The adapter that calls MCP servers targets the MCP SDK v1 line and does not yet speak the stateless 2026-07-28 revision; SOIT's own MCP endpoint serves it (see [SOIT as an MCP server](./docs/mcp.md))
 - Plugin-first governance: MCP servers and Skills are installed as Plugin artifacts, so permission checks, secret injection, egress limits, audit, cost attribution, trace, and replay apply automatically at runtime
 
@@ -147,12 +147,14 @@ What you get on first launch:
 
 The lite profile runs in production too (see
 [docker/README.md](docker/README.md#lite-profile)). The full topology adds
-Milvus, MinIO and Vault, for collections too large for PostgreSQL and secrets
-kept outside the database:
+MinIO and Vault, for files in object storage and secrets kept outside the
+database, and runs each background worker in its own container. Vectors stay
+in PostgreSQL through pgvector in both; larger vector deployments can use the
+Milvus backend in SOIT Enterprise:
 
 ```bash
 cp .env.example .env
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 ### Deploy from released images
@@ -163,7 +165,7 @@ digests and attestations):
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml pull
-docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml up -d --no-build postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml up -d --no-build postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 Pin a version with `SOIT_IMAGE_TAG` (defaults to `v1.8.0`). Images can be
@@ -184,12 +186,12 @@ For the Phase 1 bilingual quickstart, demo seed, and smoke evidence path, see [d
 From the repository root, start the full local demo stack:
 
 ```bash
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 Then open `http://localhost:5000` and sign in with `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` from `.env` (defaults: `admin@example.com` / `changeme123`). The API is available at `http://localhost:9200/api/v1`.
 
-If a local service already owns one of the default host ports, override only the host binding through the `*_PUBLISHED_PORT` variables in `.env`, for example `MINIO_API_PUBLISHED_PORT=19000 API_PUBLISHED_PORT=19200 WEB_PUBLISHED_PORT=15000`. All ten variables, their defaults and what each port exposes are listed in [docs/quickstart.md](./docs/quickstart.md#published-ports).
+If a local service already owns one of the default host ports, override only the host binding through the `*_PUBLISHED_PORT` variables in `.env`, for example `MINIO_API_PUBLISHED_PORT=19000 API_PUBLISHED_PORT=19200 WEB_PUBLISHED_PORT=15000`. All seven variables, their defaults and what each port exposes are listed in [docs/quickstart.md](./docs/quickstart.md#published-ports).
 
 For the backend smoke path:
 
@@ -229,10 +231,10 @@ SOIT follows a strict hexagonal architecture: a stable kernel at the center, rep
 │    Agent, Workflow, Knowledge, Plugin, Evaluation           │
 ├─────────────────────────────────────────────────────────────┤
 │  Adapters                                                   │
-│    OpenAI, Anthropic, LiteLLM, Milvus, pgvector, Vault      │
+│    OpenAI, Anthropic, LiteLLM, pgvector, Vault              │
 ├─────────────────────────────────────────────────────────────┤
 │  Infrastructure                                             │
-│    PostgreSQL, Redis, Milvus or pgvector, S3 or files       │
+│    PostgreSQL with pgvector, Redis, S3 or files             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -262,7 +264,7 @@ SOIT is designed for teams who need agents to do real work in production:
 | ------------ | ------------------------------------------------------------------------ |
 | Backend      | Python 3.12 · FastAPI · SQLModel · Alembic · OpenTelemetry               |
 | Frontend     | TypeScript · React 19 · React Router 8 · TailwindCSS 4 · Zustand · React Query · React Flow |
-| Data         | PostgreSQL 15 · Redis 7 · Milvus 2.5 or pgvector · S3-compatible storage (MinIO) or local files |
+| Data         | PostgreSQL 15 with pgvector · Redis 7 · S3-compatible storage (MinIO) or local files |
 | Security     | HashiCorp Vault (sealed database store for evaluation installs) · JWT · bcrypt |
 | LLM          | OpenAI · Anthropic · DeepSeek · any OpenAI-compatible endpoint · LiteLLM for other providers |
 

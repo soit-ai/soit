@@ -1,12 +1,13 @@
-# Bundled infrastructure for the quickstart topology: PostgreSQL, Redis,
-# MinIO, Milvus (with its etcd) and a dev-mode Vault.
+# Bundled infrastructure for the quickstart topology: PostgreSQL with the
+# pgvector extension (it also holds the knowledge vectors), Redis, MinIO and a
+# dev-mode Vault.
 #
 # docker-compose.yml includes this file together with docker-compose.app.yml,
 # so the default quickstart command starts everything. Run this file on its own
 # to start only the pieces you do not already operate, for example:
 #
 #   docker compose --env-file .env -f docker/docker-compose.infra.yml \
-#     up -d --wait minio minio-init etcd milvus vault
+#     up -d --wait minio minio-init vault
 #
 # then start docker-compose.app.yml pointed at your own PostgreSQL and Redis.
 # All three files share the project name, so volumes, the network and service
@@ -14,7 +15,7 @@
 name: soit
 
 # Container stdout rotation. The json-file driver has no size cap unless one
-# is given: on 2026-09-01 a single stopped milvus container's log reached
+# is given: on 2026-09-01 a single stopped container's log reached
 # 90.8 GB, filled the host disk, and took MinIO down with XMinioStorageFull.
 # Anchored once here so no service can quietly miss it.
 x-logging: &default-logging
@@ -25,7 +26,9 @@ x-logging: &default-logging
 
 services:
   postgres:
-    image: postgres:15
+    # The official postgres:15 image plus the pgvector extension, so an
+    # existing postgres:15 data volume opens unchanged.
+    image: pgvector/pgvector:pg15
     # The API workers and the three worker processes each keep their own
     # connection pool; the default of 100 is exhausted by four API workers
     # alone. See docs/operations/database-connections.md for the budget.
@@ -98,56 +101,6 @@ services:
     restart: "no"
     logging: *default-logging
 
-  etcd:
-    image: quay.io/coreos/etcd:v3.5.18
-    environment:
-      ETCD_AUTO_COMPACTION_MODE: revision
-      ETCD_AUTO_COMPACTION_RETENTION: "1000"
-      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
-      ETCD_SNAPSHOT_COUNT: "50000"
-    command:
-      - etcd
-      - --advertise-client-urls=http://0.0.0.0:2379
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --data-dir=/etcd
-    ports:
-      - "${ETCD_PUBLISHED_PORT:-2379}:2379"
-    volumes:
-      - etcd_data:/etcd
-    healthcheck:
-      test: ["CMD", "etcdctl", "--endpoints=http://localhost:2379", "endpoint", "health"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    logging: *default-logging
-
-  milvus:
-    image: milvusdb/milvus:v2.5.12
-    command: ["milvus", "run", "standalone"]
-    environment:
-      ETCD_ENDPOINTS: etcd:2379
-      MINIO_ADDRESS: minio:9000
-      MINIO_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-soitminio}
-      MINIO_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-soitminio}
-    ports:
-      - "${MILVUS_PUBLISHED_PORT:-19530}:19530"
-      - "${MILVUS_METRICS_PUBLISHED_PORT:-9091}:9091"
-    depends_on:
-      etcd:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    volumes:
-      - milvus_data:/var/lib/milvus
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-    logging: *default-logging
-
   vault:
     image: hashicorp/vault:1.16
     environment:
@@ -170,5 +123,3 @@ volumes:
   postgres_data:
   redis_data:
   minio_data:
-  etcd_data:
-  milvus_data:

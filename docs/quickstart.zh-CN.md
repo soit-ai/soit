@@ -10,7 +10,7 @@
 
 ```bash
 cp .env.example .env
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 打开：
@@ -98,6 +98,18 @@ uv run python scripts/verify_quickstart_deployment.py ../docs/deployment/quickst
 ## 数据库迁移路径
 
 每个版本都支持全新安装，以及从上一个次版本原地升级；具体的 head 和支持范围写在 [`docs/releases/`](releases/) 的发布说明里。v1.8.0 的 head 是 `20261003110000`，v1.2.0 及之后版本的数据库（`20260927160000..20261003110000`）可以原地升级。详见[数据库迁移手册](release-migration.md)。
+
+### 从运行 Milvus 的环境升级
+
+早期版本会运行 `etcd` 和 `milvus` 容器，知识向量存放在 Milvus 中。Community 现在通过 pgvector 把向量存进 PostgreSQL；Milvus 改为 SOIT Enterprise 的可选后端。内置 `postgres` 服务使用 `pgvector/pgvector:pg15` 镜像，即带 `vector` 扩展的 PostgreSQL 15，因此现有的 `postgres_data` 数据卷可以直接打开。
+
+向量不会自动迁移。升级后：
+
+1. 从 `.env` 中删除 `VECTOR_BACKEND=milvus` 和 `MILVUS_*` 配置。旧的 `.env.example` 设置了 `VECTOR_BACKEND=milvus`，而没有任何已安装扩展提供的后端会被拒绝，错误码为 `VECTOR_BACKEND_UNAVAILABLE`。
+2. 重建每个知识索引（在知识库中执行重建操作，或调用 `POST /api/v1/knowledge/{knowledge_id}/indexes/{index_id}/rebuild`），然后执行一次检索确认。重建之前，这些知识库的检索没有结果。
+3. Compose 会把 `etcd` 和 `milvus` 容器报告为孤儿容器。在 quickstart 命令后加一次 `--remove-orphans` 即可删除它们，再用 `docker volume rm soit_etcd_data soit_milvus_data` 删除其数据。
+
+如需继续使用 Milvus，请安装 SOIT Enterprise 并设置 `VECTOR_BACKEND=milvus`。
 
 ## 模型源支持
 

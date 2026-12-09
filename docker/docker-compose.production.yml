@@ -43,8 +43,10 @@ x-server-environment: &server_environment
 
   STORAGE_URL: ${STORAGE_URL:?production requires an object storage URL such as s3://bucket}
   STORAGE_OPTIONS_JSON: ${STORAGE_OPTIONS_JSON:?production requires object storage options}
-  MILVUS_HOST: ${MILVUS_HOST:?production requires a vector store host}
-  MILVUS_PORT: ${MILVUS_PORT:-19530}
+  # Vectors live in the application database through pgvector, so its
+  # PostgreSQL needs the `vector` extension (or set PGVECTOR_URL to one that
+  # has it).
+  PGVECTOR_URL: ${PGVECTOR_URL:-}
 
   EVENT_BUS_BACKEND: redis
   EVENT_BUS_REDIS_URL: ${EVENT_BUS_REDIS_URL:?production requires the Redis event bus}
@@ -104,7 +106,7 @@ x-server-environment: &server_environment
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 # Container stdout rotation. The json-file driver has no size cap unless one
-# is given: on 2026-09-01 a single stopped milvus container's log reached
+# is given: on 2026-09-01 a single stopped container's log reached
 # 90.8 GB, filled the host disk, and took MinIO down with XMinioStorageFull.
 # Anchored once here so no service can quietly miss it.
 x-logging: &default-logging

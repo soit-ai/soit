@@ -233,7 +233,10 @@ bases. Its goals are:
   - `name` (NOT NULL)
   - `is_primary` (NOT NULL default false)
 - Provider/storage mapping
-  - `provider`: `milvus | pgvector | elastic | other` (NOT NULL)
+  - `provider`: `milvus | pgvector | elastic | other` (NOT NULL; the vector
+    store the index was built in, defaulting to the configured
+    `VECTOR_BACKEND`, which is `pgvector` unless an extension backend is
+    selected)
   - `endpoint_ref` (nullable, references gateway configuration)
   - `collection_name` (nullable)
   - `partition_strategy` (nullable: `tenant|workspace|knowledge|none`)
@@ -309,7 +312,10 @@ sync creates have `source_kind = connector` and fill `external_id` and
 
 ---
 
-## 6. Vector-Store Mapping Recommendations (Milvus reference)
+## 6. Vector-Store Mapping Recommendations
+These apply to every backend: the built-in `pgvector` store keeps a collection
+as a table in the `PGVECTOR_SCHEMA` schema, and an extension backend, such as
+the Milvus backend of SOIT Enterprise, as a collection of its own.
 - Collection granularity: `tenant` or `workspace` (depending on scale)
 - Filter dimensions: `workspace_id + knowledge_id + document_id + chunk_id`
 - The chunk table keeps `vector_ref` to support reclamation/rebuild

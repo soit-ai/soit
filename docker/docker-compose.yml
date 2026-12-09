@@ -5,7 +5,7 @@
 # This file only assembles three others, so the stack can also be started in
 # parts when some infrastructure already exists (see docker/README.md):
 #
-#   docker-compose.infra.yml  PostgreSQL, Redis, MinIO, Milvus + etcd, Vault
+#   docker-compose.infra.yml  PostgreSQL (with pgvector), Redis, MinIO, Vault
 #   docker-compose.app.yml    migrations, bootstrap, API, web and workers
 #   docker-compose.deps.yml   makes the application wait for that infrastructure
 #

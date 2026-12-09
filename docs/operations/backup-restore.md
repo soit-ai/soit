@@ -17,8 +17,11 @@ The canonical recovery set is:
   run evidence, Knowledge metadata, and Secret metadata;
 - object storage mirror, including uploaded source documents and run artifacts.
 
-The vector index is derived data. Restore PostgreSQL and object storage first,
-then rebuild every active Knowledge vector index and prove query/citation
+The vector index is derived data. With the default `pgvector` backend its
+tables live in the `vector_store` schema of the application database, so the
+dump carries them unless `PGVECTOR_URL` points at another PostgreSQL; treat them
+as derived all the same. Restore PostgreSQL and object storage first, then
+rebuild every active Knowledge vector index and prove query/citation
 readback. Secret metadata is restored from PostgreSQL, but secret values are not
 included in Community backup artifacts. Reconnect the external secret store or
 rotate values before starting workers.
@@ -83,8 +86,10 @@ data is not a backup.
 Never test a restore over the only copy of a deployment. Resolve and record the
 target database and bucket before any destructive command.
 
-1. Create an isolated PostgreSQL database, object-storage bucket, Milvus
-   namespace/collection set, and secret-store namespace.
+1. Create an isolated PostgreSQL database with the `vector` extension
+   available, an object-storage bucket, and a secret-store namespace. A vector
+   store outside the database (`PGVECTOR_URL`, or an extension backend such as
+   the Milvus backend of SOIT Enterprise) needs an isolated target as well.
    The Compose profile exposes `DATABASE_PUBLISHED_PORT`,
    `MINIO_API_PUBLISHED_PORT`, and `MINIO_CONSOLE_PUBLISHED_PORT` specifically so
    a restore-drill project can run alongside the source without port collisions.
@@ -97,7 +102,7 @@ target database and bucket before any destructive command.
    sample of run evidence, documents, attachments, and Secret metadata.
 6. Reconnect or rotate every referenced secret value. The Quickstart Vault dev
    mode cannot supply recovered values.
-7. Start Milvus, then the API, and invoke the real Knowledge index rebuild action
+7. Start the API and invoke the real Knowledge index rebuild action
    for every active index. A collection existing is insufficient: run a retrieval
    query and validate its citations.
 8. Start `response-worker`, `knowledge-ingest-worker` and `outbox-dispatcher`,

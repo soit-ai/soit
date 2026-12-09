@@ -11,7 +11,7 @@ quickstart validation.
 | `docker-compose.lite.build.yml` | Overlay that builds the lite profile's images from this checkout. |
 | `init.sh`, `init.ps1` | Write `docker/.env` for the lite profile with fresh secrets; `--domain` (`-Domain`) for production. |
 | `docker-compose.yml` | Quickstart entry point. Includes the three files below; defines nothing itself. |
-| `docker-compose.infra.yml` | Bundled infrastructure: PostgreSQL, Redis, MinIO, Milvus with etcd, dev-mode Vault. |
+| `docker-compose.infra.yml` | Bundled infrastructure: PostgreSQL with pgvector, Redis, MinIO, dev-mode Vault. |
 | `docker-compose.app.yml` | Application processes: `migrate`, `bootstrap`, `api`, `web`, `knowledge-ingest-worker`, `outbox-dispatcher`, `scheduler`. |
 | `docker-compose.deps.yml` | Makes the application wait for the bundled infrastructure. Only used through `docker-compose.yml`. |
 | `docker-compose.images.yml` | Overlay that runs released images instead of building from source. |
@@ -46,11 +46,11 @@ the documented defaults (`admin@example.com` / `changeme123`), which
 production refuses.
 
 It runs five long-running containers plus the one-shot `storage-init`,
-`migrate` and `bootstrap` jobs:
+`migrate` and `bootstrap` jobs. Both profiles keep knowledge vectors in
+PostgreSQL through pgvector (`VECTOR_BACKEND=pgvector`); the rest differs:
 
 | Full quickstart | Lite profile |
 | --- | --- |
-| Milvus with etcd | pgvector in the same PostgreSQL (`VECTOR_BACKEND=pgvector`) |
 | MinIO | a local volume (`STORAGE_URL=file:///data/storage`) |
 | dev-mode Vault, values lost on restart | values sealed in PostgreSQL with a key derived from `SECRET_KEY` (`SECRETS_BACKEND=sealed`) |
 | `knowledge-ingest-worker`, `outbox-dispatcher`, `scheduler` | one `worker` running all three loops (`scripts/combined_worker.py`) |
@@ -99,9 +99,11 @@ docker compose -f docker/docker-compose.lite.yml \
   -f docker/docker-compose.lite.build.yml up -d --build
 ```
 
-Grow out of the lite profile when vectors outgrow PostgreSQL or secrets must
-leave the database: [`docker-compose.production.yml`](docker-compose.production.yml)
-runs the same images against Milvus, Vault and object storage you operate.
+Grow out of the lite profile when secrets must leave the database or files
+belong in object storage: [`docker-compose.production.yml`](docker-compose.production.yml)
+runs the same images against PostgreSQL, Redis, Vault and object storage you
+operate. Vector collections too large for PostgreSQL can use the Milvus
+backend in SOIT Enterprise.
 
 ## Quick Start
 
@@ -109,7 +111,7 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 Open:
@@ -139,8 +141,8 @@ healthy. Standalone, the application does not wait for infrastructure; only
 (default 60).
 
 ```bash
-# Example: your own PostgreSQL and Redis, bundled object storage, vectors and Vault.
-docker compose --env-file .env -f docker/docker-compose.infra.yml up -d --wait minio minio-init etcd milvus vault
+# Example: your own PostgreSQL and Redis, bundled object storage and Vault.
+docker compose --env-file .env -f docker/docker-compose.infra.yml up -d --wait minio minio-init vault
 docker compose --env-file .env -f docker/docker-compose.app.yml up -d
 ```
 
@@ -160,10 +162,10 @@ machine is reached by its usual address.
 
 | Component | Variables | Notes |
 | --- | --- | --- |
-| PostgreSQL | `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASS`, `DATABASE_NAME`, or a full `DATABASE_URL` | The bundled server is PostgreSQL 15. The user must be able to create tables in the database, since `migrate` runs Alembic. Size `max_connections` for every process's pool ([database-connections.md](../docs/operations/database-connections.md)); the bundled server uses 200. |
+| PostgreSQL | `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASS`, `DATABASE_NAME`, or a full `DATABASE_URL` | The bundled server is PostgreSQL 15 with the pgvector extension (`pgvector/pgvector:pg15`). The user must be able to create tables in the database, since `migrate` runs Alembic. Size `max_connections` for every process's pool ([database-connections.md](../docs/operations/database-connections.md)); the bundled server uses 200. |
 | Redis | `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`, `EVENT_BUS_REDIS_URL` | Set `REDIS_URL` and `EVENT_BUS_REDIS_URL` together. On a shared Redis, give SOIT its own database index, e.g. `redis://host.docker.internal:6379/3`. |
 | Object storage | `STORAGE_URL`, `STORAGE_OPTIONS_JSON`, `STORAGE_AUTO_MKDIR` | Any S3-compatible store. `STORAGE_OPTIONS_JSON` carries `endpoint_url`, `key` and `secret`; its default names the bundled `minio:9000`. With `STORAGE_AUTO_MKDIR=true` the application creates the bucket. |
-| Vector store | `MILVUS_HOST`, `MILVUS_PORT` | Milvus 2.5. Or `VECTOR_BACKEND=pgvector`, which keeps vectors in PostgreSQL and needs the `vector` extension there; the lite profile uses it, in production as well. |
+| Vector store | `VECTOR_BACKEND`, `PGVECTOR_URL`, `PGVECTOR_SCHEMA` | `pgvector`, the default, keeps vectors as tables in schema `PGVECTOR_SCHEMA` (`vector_store`) of the PostgreSQL at `PGVECTOR_URL`, which falls back to the application database. That PostgreSQL needs the `vector` extension: the application runs `CREATE EXTENSION IF NOT EXISTS vector`, and when its user lacks the privilege, an administrator creates the extension once. Another `VECTOR_BACKEND` name selects a backend an installed extension registers, such as `milvus` from SOIT Enterprise. |
 | Vault | `VAULT_URL`, `VAULT_TOKEN` | An empty `VAULT_URL` falls back to the bundled `http://vault:8200`, so without a Vault of your own, start the bundled one. |
 
 Backups: `operations/compose_backup.py` and `compose_restore.py` dump

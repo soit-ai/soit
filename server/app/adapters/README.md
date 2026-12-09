@@ -1,6 +1,6 @@
 # adapters/
 
-Replaceable implementations for ports (Milvus/MinIO/OpenAI/etc).
+Replaceable implementations for ports (pgvector/MinIO/OpenAI/etc).
 
 Rules:
 - Implement port interfaces defined in `kernel/ports/*`.

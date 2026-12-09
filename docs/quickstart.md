@@ -10,7 +10,7 @@ From the repository root:
 
 ```bash
 cp .env.example .env
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 Open:
@@ -51,13 +51,10 @@ the same.
 
 | Variable | Service | Host port (default) | Container port | What it exposes |
 | --- | --- | --- | --- | --- |
-| `DATABASE_PUBLISHED_PORT` | `postgres` | 5432 | 5432 | PostgreSQL, for `psql` and the backup scripts |
+| `DATABASE_PUBLISHED_PORT` | `postgres` | 5432 | 5432 | PostgreSQL, which also holds the knowledge vectors, for `psql` and the backup scripts |
 | `REDIS_PUBLISHED_PORT` | `redis` | 6379 | 6379 | Redis |
 | `MINIO_API_PUBLISHED_PORT` | `minio` | 9000 | 9000 | The S3 API of the bundled object store |
 | `MINIO_CONSOLE_PUBLISHED_PORT` | `minio` | 9001 | 9001 | The MinIO web console |
-| `ETCD_PUBLISHED_PORT` | `etcd` | 2379 | 2379 | The etcd client API that Milvus uses |
-| `MILVUS_PUBLISHED_PORT` | `milvus` | 19530 | 19530 | The Milvus gRPC API |
-| `MILVUS_METRICS_PUBLISHED_PORT` | `milvus` | 9091 | 9091 | Milvus metrics and its `/healthz` probe |
 | `VAULT_PUBLISHED_PORT` | `vault` | 8200 | 8200 | The dev-mode Vault API and UI |
 | `API_PUBLISHED_PORT` | `api` | 9200 | 9200 | The SOIT API: `/api/v1`, the OpenAI-compatible `/v1`, `/mcp` and `/health` |
 | `WEB_PUBLISHED_PORT` | `web` | 5000 | 5000 | The web UI |
@@ -153,6 +150,30 @@ The verifier requires the full Docker service set, per-service healthy status an
 ## Database Migration Paths
 
 Every release supports a fresh install and an in-place upgrade from the previous minor release; its notes under [`docs/releases/`](releases/) name the head and the supported range. For v1.8.0 the head is `20261003110000` and a database from v1.2.0 or later (`20260927160000..20261003110000`) upgrades in place. See the [migration runbook](release-migration.md).
+
+### Upgrading a Stack That Ran Milvus
+
+Earlier releases ran `etcd` and `milvus` containers and kept knowledge vectors
+in Milvus. Community now keeps them in PostgreSQL through pgvector; Milvus is
+an optional backend of SOIT Enterprise. The bundled `postgres` service runs
+`pgvector/pgvector:pg15`, which is PostgreSQL 15 with the `vector` extension,
+so the existing `postgres_data` volume opens unchanged.
+
+Vectors are not copied over. After upgrading:
+
+1. Remove `VECTOR_BACKEND=milvus` and the `MILVUS_*` lines from `.env`. The old
+   `.env.example` set `VECTOR_BACKEND=milvus`, and a backend no installed
+   extension provides is refused with `VECTOR_BACKEND_UNAVAILABLE`.
+2. Rebuild every knowledge index (the rebuild action on the knowledge base, or
+   `POST /api/v1/knowledge/{knowledge_id}/indexes/{index_id}/rebuild`), then run
+   a retrieval query to confirm. Until then those knowledge bases return no
+   results.
+3. Compose now reports the `etcd` and `milvus` containers as orphans. Add
+   `--remove-orphans` to the quickstart command once to remove them, then
+   delete their data with `docker volume rm soit_etcd_data soit_milvus_data`.
+
+To keep using Milvus instead, install SOIT Enterprise and set
+`VECTOR_BACKEND=milvus`.
 
 ## Model Provider Support
 

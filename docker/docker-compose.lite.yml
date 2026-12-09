@@ -1,12 +1,11 @@
 # SOIT lite profile: the smallest install that runs every feature, on a laptop
-# or in production. Five long-running containers instead of eleven:
+# or in production. Five long-running containers instead of nine:
 #
 #   postgres (with pgvector)  redis  api  web  worker
 #
 # plus the one-shot storage-init, migrate and bootstrap jobs. Compared with the full
 # quickstart (docker-compose.yml):
 #
-#   - vectors live in PostgreSQL through pgvector instead of Milvus and etcd;
 #   - files live on a local volume instead of MinIO;
 #   - secret values live in PostgreSQL, sealed with a key derived from
 #     SECRET_KEY, instead of Vault. Changing SECRET_KEY orphans them;

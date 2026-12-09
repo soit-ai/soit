@@ -25,8 +25,9 @@ dependencies = [
     "psutil>=7.2.2,<8.0.0",
     "requests>=2.32.3,<3.0.0",
     "pillow>=13.0.0,<14.0.0",
-    "pymilvus==2.6.18",
     "openai==2.54.0",
+    # The OpenAI adapter decodes base64 embeddings with it.
+    "numpy>=1.26.4,<2.0.0",
     "beautifulsoup4>=4.12.3,<5.0.0",
     "PyYAML==6.0.3",
     "prometheus-client>=0.21.1,<1.0.0",
@@ -55,11 +56,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The embedded Milvus Lite engine behind MILVUS_MODE=lite, a local debugging
-# switch. pymilvus 2.6 no longer installs it, so the images leave it out.
-milvus-lite = [
-    "pymilvus[milvus-lite]==2.6.18",
-]
 knowledge-worker = [
     "docling[rapidocr]==2.150.0",
     # Declared directly so the CPU-only index below applies: uv sources

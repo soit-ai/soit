@@ -7,15 +7,13 @@
   "startedAt": "2026-06-11T09:00:00Z",
   "finishedAt": "2026-06-11T09:09:00Z",
   "docker": {
-    "composeCommand": "docker compose -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher",
+    "composeCommand": "docker compose -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher",
     "elapsedSeconds": 540,
     "composePsEvidenceRef": "evidence/quickstart/docker-compose-ps.log",
     "services": [
       {"name": "postgres", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/postgres.log"},
       {"name": "redis", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/redis.log"},
       {"name": "minio", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/minio.log"},
-      {"name": "etcd", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/etcd.log"},
-      {"name": "milvus", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/milvus.log"},
       {"name": "vault", "status": "running", "health": "healthy", "evidenceRef": "evidence/quickstart/services/vault.log"},
       {"name": "migrate", "status": "exited", "exitCode": 0, "evidenceRef": "evidence/quickstart/services/migrate.log"},
       {"name": "bootstrap", "status": "exited", "exitCode": 0, "evidenceRef": "evidence/quickstart/services/bootstrap.log"},

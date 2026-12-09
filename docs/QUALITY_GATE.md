@@ -36,7 +36,7 @@ The suite also compares the migrated schema with the models
 (`test_migration_drift.py`): a model change without a migration fails here,
 since the SQLite fixtures build their tables from the models and cannot see
 it. It exercises the pgvector backend too, so the database needs the `vector`
-extension (the `pgvector/pgvector` image the lite profile uses has it). CI sets
+extension (the `pgvector/pgvector` image both Compose profiles use has it). CI sets
 `SOIT_TEST_REQUIRE_PGVECTOR=1`, which turns a missing extension into a failure
 instead of a skip.
 
@@ -204,7 +204,7 @@ The Run Explorer entry must remain clickable from the Observe dashboard. The run
 For the full local Compose acceptance path when the infrastructure stack is available:
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 curl http://localhost:9200/health/ready
 curl http://localhost:5000/
 docker compose -f docker/docker-compose.yml ps knowledge-ingest-worker

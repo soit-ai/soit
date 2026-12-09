@@ -70,7 +70,7 @@ SOIT 围绕四项能力组织。每一项都是一等公民，既可以单独使
 
 - 可视化的 Agent 组装控制台，带版本与发布管理，草稿上有评审状态，进行中的工作和等待别人处理的工作能区分开
 - DAG 工作流编辑器，8 种核心节点类型——输入、LLM、知识检索、工具、条件、转换、变量赋值、输出——加上通过插件注册表解析的插件导出节点类型
-- 知识入库流水线，支持 PDF、DOCX、Markdown 和 HTML，包含切块、向量化和基于 Milvus 的检索；还可以让知识库按计划与 S3 兼容存储或网站保持同步（[连接器指南](./docs/knowledge-connectors.md)）
+- 知识入库流水线，支持 PDF、DOCX、Markdown 和 HTML，包含切块、向量化，以及基于 PostgreSQL 内 pgvector 向量的检索；还可以让知识库按计划与 S3 兼容存储或网站保持同步（[连接器指南](./docs/knowledge-connectors.md)）
 - 对 MCP 友好：任何 Model Context Protocol server 都能无需改代码地解析进运行时工具注册表。传输为 streamable HTTP。受保护的 server 通过 OAuth 2.1 访问，使用授权服务器发现（RFC 9728、RFC 8414 / OpenID Connect）和资源绑定令牌（RFC 8707），走 `client_credentials` 授权——SOIT 以自己的身份调用 MCP server，因此没有实现基于浏览器的授权码流程。调用 MCP server 的适配器面向 MCP SDK v1 系列，尚不支持无状态的 2026-07-28 修订版；SOIT 自己的 MCP 端点则提供该版本（见 [SOIT 作为 MCP server](./docs/mcp.md)）
 - Plugin 优先的治理：MCP server 与 Skill 作为 Plugin artifact 安装，权限检查、密钥注入、外联限制、审计、成本归因、追踪和回放在运行时自动生效
 
@@ -139,11 +139,11 @@ docker compose -f docker/docker-compose.lite.yml up -d
 - 自动应用数据库迁移
 - 一个空的 Community 工作区，可以通过 UI 创建 Agent、Workflow 和知识库，没有演示种子数据
 
-lite 配置同样可以用于生产（见 [docker/README.md](docker/README.md#lite-profile)）。完整拓扑额外运行 Milvus、MinIO 与 Vault，适用于 PostgreSQL 容纳不下的向量规模，以及要求密钥存放在数据库之外的场景：
+lite 配置同样可以用于生产（见 [docker/README.md](docker/README.md#lite-profile)）。完整拓扑额外运行 MinIO 与 Vault，适用于要求文件存放在对象存储、密钥存放在数据库之外的场景，并把每个后台 worker 放在独立容器中运行。两种拓扑的向量都通过 pgvector 存在 PostgreSQL 中；向量规模更大的部署可以使用 SOIT Enterprise 的 Milvus 后端：
 
 ```bash
 cp .env.example .env
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 ### 使用发布镜像部署
@@ -152,7 +152,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml pull
-docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml up -d --no-build postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-compose.images.yml up -d --no-build postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 用 `SOIT_IMAGE_TAG` 固定版本（默认 `v1.8.0`）。镜像可用 `gh attestation verify` 校验。发布的 `web` 镜像在自身域名下以 `/api/v1` 访问 API，并反向代理到 `api` 服务，因此任何宿主端口都可以使用。
@@ -168,12 +168,12 @@ docker compose --env-file .env -f docker/docker-compose.yml -f docker/docker-com
 在仓库根目录启动完整的本地演示栈：
 
 ```bash
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler
 ```
 
 然后打开 `http://localhost:5000`，用 `.env` 里的 `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` 登录（默认 `admin@example.com` / `changeme123`）。API 在 `http://localhost:9200/api/v1`。
 
-如果本机已有服务占用了某个默认宿主端口，只需在 `.env` 里通过 `*_PUBLISHED_PORT` 变量覆盖宿主侧绑定，例如 `MINIO_API_PUBLISHED_PORT=19000 API_PUBLISHED_PORT=19200 WEB_PUBLISHED_PORT=15000`。全部十个变量、默认值以及各端口暴露的内容见 [docs/quickstart.md](./docs/quickstart.md#published-ports)。
+如果本机已有服务占用了某个默认宿主端口，只需在 `.env` 里通过 `*_PUBLISHED_PORT` 变量覆盖宿主侧绑定，例如 `MINIO_API_PUBLISHED_PORT=19000 API_PUBLISHED_PORT=19200 WEB_PUBLISHED_PORT=15000`。全部七个变量、默认值以及各端口暴露的内容见 [docs/quickstart.md](./docs/quickstart.md#published-ports)。
 
 后端 smoke 路径：
 
@@ -213,10 +213,10 @@ SOIT 遵循严格的六边形架构：中心是稳定的内核，边缘是可替
 │    Agent, Workflow, Knowledge, Plugin, Evaluation           │
 ├─────────────────────────────────────────────────────────────┤
 │  Adapters                                                   │
-│    OpenAI, Anthropic, LiteLLM, Milvus, pgvector, Vault      │
+│    OpenAI, Anthropic, LiteLLM, pgvector, Vault              │
 ├─────────────────────────────────────────────────────────────┤
 │  Infrastructure                                             │
-│    PostgreSQL, Redis, Milvus or pgvector, S3 or files       │
+│    PostgreSQL with pgvector, Redis, S3 or files             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -275,7 +275,7 @@ SOIT 面向需要 Agent 在生产中做真实工作的团队：
 - **主数据库**: PostgreSQL 15 (使用 psycopg[binary] 3.1+)
 - **缓存/消息队列**: Redis 7 (使用 redis-py 5.2+)
 - **后台任务**: 基于 PostgreSQL 租约的持久 worker（outbox 分发、知识入库、定时调度、对话交互）
-- **向量数据库**: Milvus 2.5 (使用 pymilvus 2.6.18)，或 PostgreSQL 内的 pgvector
+- **向量数据库**: PostgreSQL 内的 pgvector（SOIT Enterprise 另提供 Milvus 后端）
 - **对象存储**: 通过 fsspec 访问 S3 兼容存储（如 MinIO，使用 s3fs）或本地文件；其他后端安装对应的 fsspec 实现即可（例如 GCS 用 gcsfs）
 
 **数据库迁移与版本控制：**
@@ -331,10 +331,8 @@ SOIT 面向需要 Agent 在生产中做真实工作的团队：
 ### 基础设施
 
 **Docker Compose 服务：**
-- PostgreSQL 15 (主数据库)
+- PostgreSQL 15 (主数据库，带 pgvector 扩展，同时存放知识向量)
 - Redis 7 (缓存和消息队列)
-- Milvus 2.5 (向量数据库)
-- etcd (Milvus 元数据存储)
 - MinIO (对象存储)
 - HashiCorp Vault (dev 模式密钥存储)
 - API 服务 (FastAPI 应用)

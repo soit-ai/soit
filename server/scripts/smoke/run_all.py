@@ -408,7 +408,6 @@ def demo_knowledge(ctx: SmokeContext) -> str:
         f"/knowledge/{knowledge_id}/indexes",
         json={
             "name": "primary",
-            "provider": "milvus",
             "embedding_model_ref": ctx.embedding_model_ref,
             "dimension": 0,
             "metric_type": "cosine",

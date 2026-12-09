@@ -36,7 +36,6 @@ OPERATOR_SUPPLIED = {
     "VAULT_TOKEN": "hvs.operator-token",
     "STORAGE_URL": "s3://soit-artifacts",
     "STORAGE_OPTIONS_JSON": '{"endpoint_url":"https://s3.internal"}',
-    "MILVUS_HOST": "milvus.internal",
     "PLUGIN_SIGNATURE_PUBLIC_KEYS": '["dHJ1c3RlZC1rZXk="]',
     "SOIT_PUBLIC_HOSTNAME": "soit.example.com",
     "OPENAI_API_KEY": "sk-operator",

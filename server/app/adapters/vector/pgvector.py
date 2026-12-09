@@ -2,10 +2,10 @@
 
 PostgreSQL/pgvector vector gateway adapter.
 
-Stores each collection as one table of `(id, embedding, metadata)` in a
-dedicated schema, so a PostgreSQL instance with the `vector` extension can
-stand in for Milvus during local development. Scores match what Milvus returns
-for the same metric — a similarity for `cosine` and `ip`, a distance for `l2`
+Community's built-in vector store. Stores each collection as one table of
+`(id, embedding, metadata)` in a dedicated schema of a PostgreSQL instance
+with the `vector` extension. Scores match what the Milvus backend SOIT
+Enterprise provides returns for the same metric — a similarity for `cosine` and `ip`, a distance for `l2`
 — because the retrieval layer compares them against thresholds.
 """
 

@@ -36,9 +36,16 @@ them, which is intended: a silent fallback here is a production incident later.
 | `VAULT_URL`, `VAULT_TOKEN` | A real Vault, not a dev-mode server |
 | `STORAGE_URL` | Object storage root for artifacts and uploads, such as `s3://bucket` |
 | `STORAGE_OPTIONS_JSON` | Object storage endpoint and credentials, not the dev defaults |
-| `MILVUS_HOST` | Vector store |
 | `PLUGIN_SIGNATURE_PUBLIC_KEYS` | Keys trusted to sign plugin packages |
 | `SOIT_PUBLIC_HOSTNAME` | Hostname the gateway obtains a certificate for |
+
+Knowledge vectors live in PostgreSQL through pgvector, so the PostgreSQL at
+`DATABASE_URL` needs the `vector` extension. The runtime runs
+`CREATE EXTENSION IF NOT EXISTS vector` on first use; on a managed service
+whose application user may not, create it once as an administrator. To keep
+vectors in a different PostgreSQL, set the optional `PGVECTOR_URL`. Larger
+vector deployments can use the Milvus backend in SOIT Enterprise
+(`VECTOR_BACKEND=milvus`).
 
 A dev-mode Vault keeps its data in memory and unseals itself with a fixed root
 token, so it loses every secret on restart. The profile cannot detect that for

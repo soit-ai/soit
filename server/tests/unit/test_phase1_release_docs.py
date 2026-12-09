@@ -16,8 +16,6 @@ QUICKSTART_SERVICES = {
     "postgres",
     "redis",
     "minio",
-    "etcd",
-    "milvus",
     "vault",
     "migrate",
     "bootstrap",
@@ -104,7 +102,7 @@ def test_bilingual_quickstart_documents_cover_demo_path() -> None:
     assert (ROOT / "docs" / "assets" / "hero.png").is_file()
 
     required_terms = [
-        "docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio etcd milvus vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler",
+        "docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis minio vault migrate bootstrap api web knowledge-ingest-worker outbox-dispatcher scheduler",
         "bootstrap_enterprise_mvp.py",
         "tests/integration/test_enterprise_agent_mvp.py",
         "scripts/evaluate_support_ticket_regression.py",
@@ -178,13 +176,10 @@ def test_quickstart_compose_file_matches_documented_service_set() -> None:
         "python",
         "scripts/ingest_worker.py",
     ]
-    assert services["etcd"]["healthcheck"]["test"] == [
-        "CMD",
-        "etcdctl",
-        "--endpoints=http://localhost:2379",
-        "endpoint",
-        "health",
-    ]
+    # Knowledge vectors live in PostgreSQL through pgvector; Milvus is an
+    # Enterprise backend and is not bundled.
+    assert services["postgres"]["image"].startswith("pgvector/pgvector:")
+    assert not services.keys() & {"etcd", "milvus"}
     assert services["minio"]["healthcheck"]["test"] == [
         "CMD",
         "curl",
@@ -194,14 +189,6 @@ def test_quickstart_compose_file_matches_documented_service_set() -> None:
     assert services["minio-init"]["entrypoint"] == ["/bin/sh", "-ec"]
     assert len(services["minio-init"]["command"]) == 1
     assert "until mc alias set local http://minio:9000" in services["minio-init"]["command"][0]
-    assert services["milvus"]["environment"]["MINIO_ACCESS_KEY_ID"] == "${MINIO_ACCESS_KEY:-soitminio}"
-    assert services["milvus"]["environment"]["MINIO_SECRET_ACCESS_KEY"] == "${MINIO_SECRET_KEY:-soitminio}"
-    assert services["milvus"]["healthcheck"]["test"] == [
-        "CMD",
-        "curl",
-        "-f",
-        "http://localhost:9091/healthz",
-    ]
     # The dedicated worker must drain the queue continuously. A positive limit
     # here made the container exit and restart after every few documents.
     assert (

@@ -272,9 +272,11 @@ def test_url_falls_back_to_the_application_database(monkeypatch):
     assert PgVectorPort().url == "postgresql://u:p@localhost:5432/soit"
 
 
-def test_settings_reject_an_unknown_backend():
+def test_settings_reject_a_blank_backend():
+    # Any other name may be an extension's store, so it is checked when the
+    # store is built, against what the installed extensions registered.
     with pytest.raises(ValueError, match="VECTOR_BACKEND"):
-        Settings(vector_backend="qdrant", _env_file=None)
+        Settings(vector_backend=" ", _env_file=None)
 
 
 def test_production_runs_the_pgvector_backend():

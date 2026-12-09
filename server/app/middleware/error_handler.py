@@ -170,7 +170,7 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
 
             if status_code >= 500 and not in_development():
                 # Server errors can wrap internal exceptions (e.g. a vector-store
-                # MilvusException). Do not expose that to clients; the full detail is
+                # driver error). Do not expose that to clients; the full detail is
                 # already logged above with the request_id for correlation.
                 sanitized_message = "Internal server error"
                 filtered_details = {}

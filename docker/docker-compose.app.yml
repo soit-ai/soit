@@ -16,7 +16,7 @@
 name: soit
 
 # Container stdout rotation. The json-file driver has no size cap unless one
-# is given: on 2026-09-01 a single stopped milvus container's log reached
+# is given: on 2026-09-01 a single stopped container's log reached
 # 90.8 GB, filled the host disk, and took MinIO down with XMinioStorageFull.
 # Anchored once here so no service can quietly miss it.
 x-logging: &default-logging
@@ -58,8 +58,6 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-soitminio}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-soitminio}
       MINIO_BUCKET: ${MINIO_BUCKET:-soit-artifacts}
-      MILVUS_HOST: ${MILVUS_HOST:-milvus}
-      MILVUS_PORT: ${MILVUS_PORT:-19530}
       VAULT_URL: ${VAULT_URL:-http://vault:8200}
       VAULT_TOKEN: ${VAULT_TOKEN:-soit-vault-root}
       SECRET_KEY: ${SECRET_KEY:-change-me}

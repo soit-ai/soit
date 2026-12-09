@@ -799,10 +799,15 @@ async def test_knowledge_rebuild_records_index_run_and_preserves_query(async_db)
     index = await service.index_repo.get_by_id(knowledge.default_index_id)
     assert index is not None
     old_build_version = index.build_version
+    # An index built in a store this deployment no longer runs moves over on
+    # rebuild, and then records the store it is in.
+    index.provider = "milvus"
+    await async_db.commit()
 
     rebuilt = await service.rebuild_index(knowledge.id, index.id)
 
     assert rebuilt.status == "ready"
+    assert rebuilt.provider == "pgvector"
     assert rebuilt.last_run_id
     assert rebuilt.last_build_at is not None
     assert rebuilt.build_version == old_build_version + 1
