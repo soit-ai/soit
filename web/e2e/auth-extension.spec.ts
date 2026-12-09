@@ -244,9 +244,11 @@ test('accepting an invitation switches to the invited workspace', async ({ page 
   expect(accepted).toBeNull()
   await page.getByRole('button', { name: 'Accept invitation' }).click()
 
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('workspace_id'))).toBe(
-    'workspace-9',
-  )
+  // Switching workspace reloads the page; a read that lands mid-navigation
+  // loses its execution context, so it is retried rather than failing.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('workspace_id')).catch(() => null))
+    .toBe('workspace-9')
   expect(accepted).toEqual({ token: 'tok-123' })
 })
 
