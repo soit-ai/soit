@@ -318,6 +318,16 @@ record for operators.
 
 ### Security
 
+- Queued work is admitted again before it runs. A durable agent interaction
+  (a queued or approval-resumed run, a retried task, a schedule's firing)
+  used to run on the request context recorded when it was accepted, so a run
+  queued by an API key kept running after the key was revoked or expired,
+  and one queued by a member after they left the workspace. The worker now
+  refuses those, and the run fails before anything executes. Otherwise the
+  run takes the lower of the recorded and the current workspace role, and
+  the key's current scopes, tool and model allowlists and limits.
+- A scheduled run spends the workspace's LLM and tool rate limits and daily
+  quotas, as any run in the workspace does. It used to run with none.
 - A workflow HTTP node and a registry-backed node that runs a tool now wait
   for approval when the tool's policy, or the approval checkpoint, requires
   it, as a tool node does. They called the tool gateway directly, so a tool

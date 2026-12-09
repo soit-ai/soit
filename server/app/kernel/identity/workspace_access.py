@@ -20,6 +20,17 @@ class WorkspaceAccess:
     """The tenant the workspace belongs to: the one a request through it acts in."""
 
 
+@dataclass(frozen=True)
+class WorkspaceLimits:
+    """A workspace's effective limits, for work that runs as no member."""
+
+    llm_rate_limit_per_minute: int | None = None
+    tool_rate_limit_per_minute: int | None = None
+    llm_daily_quota: int | None = None
+    tool_daily_quota: int | None = None
+    content_capture: str = "full"
+
+
 class WorkspaceAccessResolver(Protocol):
     """Resolve workspace access from the system of record."""
 

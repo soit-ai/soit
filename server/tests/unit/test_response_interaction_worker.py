@@ -18,6 +18,7 @@ from app.kernel.runtime.responses.service import ResponseService
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.runtime.tasks.service import TaskService
 from app.wiring.response_interaction_worker import GlobalResponseInteractionWorker
+from tests.fixtures.identity import seed_member
 
 
 def _response_service(async_db, ctx) -> ResponseService:
@@ -262,6 +263,7 @@ async def test_worker_terminalizes_resume_failure_before_response_binding(
     monkeypatch,
     cancel_during_claim,
 ):
+    await seed_member(async_db, ctx)
     service = _response_service(async_db, ctx)
     run = await service.trace_writer.create_run("agent", kind="agent")
     await service.trace_writer.update_run_status(run.id, "running")

@@ -97,9 +97,13 @@ async def _enqueue_agent_interaction(db: AsyncSession, schedule: Schedule) -> st
 
 async def _start_workflow(db: AsyncSession, schedule: Schedule) -> str:
     """Start a workflow run the way the API starts one."""
+    from app.auth.stored_context import build_stored_context_admission
     from app.wiring.services import build_workflow_service
 
-    service = build_workflow_service(db=db, ctx=_context(schedule))
+    # The schedule acts as no member, but spends the workspace's limits as
+    # any run there does; a schedule used to run with none.
+    ctx = await build_stored_context_admission().admit(_context(schedule), db)
+    service = build_workflow_service(db=db, ctx=ctx)
     result = await service.execute_workflow(
         schedule.target_id,
         dict(schedule.input_json or {}),

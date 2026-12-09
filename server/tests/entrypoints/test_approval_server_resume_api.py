@@ -24,6 +24,7 @@ from tests.entrypoints.test_responses_api import (
     _agui_agent_run_input,
     _stream_agui_response,
 )
+from tests.fixtures.identity import seed_member
 
 INTERRUPT_ID = "server_resume_interrupt"
 HEADERS = {"X-Tenant-Id": "test-tenant", "X-Workspace-Id": "test-workspace"}
@@ -39,6 +40,7 @@ async def test_an_approval_on_the_approvals_api_finishes_the_paused_run(
     from app.modules.observe.application.schemas import ApprovalCreate
     from app.modules.observe.application.service import ObserveService
 
+    await seed_member(async_db, ctx)
     trace_writer = TraceWriter(async_db, ctx)
     task_service = TaskService(async_db, ctx)
     observe_service = ObserveService(async_db, ctx)

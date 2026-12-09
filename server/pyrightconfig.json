@@ -6,6 +6,7 @@
     "app/adapters/connectors",
     "app/kernel/identity/workspace_access.py",
     "app/auth/context_resolver.py",
+    "app/auth/stored_context.py",
     "app/auth/client_address.py",
     "app/middleware/auth.py",
     "app/infra/db/transaction.py",

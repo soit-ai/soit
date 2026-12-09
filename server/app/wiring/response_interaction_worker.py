@@ -14,6 +14,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.adapters.agui.agent import PersistentAgUiAgentEmitter
 from app.adapters.agui.responses import AgUiInteractionProtocolAdapter
+from app.auth.stored_context import (
+    StoredContextAdmission,
+    build_stored_context_admission,
+)
 from app.infra.db.session import get_async_session_local
 from app.kernel.commons.errors import ConflictError
 from app.kernel.commons.time import utc_now
@@ -159,8 +163,10 @@ class GlobalResponseInteractionWorker:
         worker_id: str | None = None,
         lease_seconds: int | None = None,
         heartbeat_interval_seconds: float | None = None,
+        context_admission: StoredContextAdmission | None = None,
     ) -> None:
         self.db_factory = db_factory or _default_session_factory
+        self.context_admission = context_admission or build_stored_context_admission()
         self.worker_id = worker_id or f"response-worker-{uuid.uuid4()}"
         self.lease_seconds = lease.normalize_lease_seconds(
             lease_seconds or settings.response_interaction_lease_seconds
@@ -427,6 +433,10 @@ class GlobalResponseInteractionWorker:
         if interaction.response_id:
             await self._terminalize_orphan(db, interaction, ctx)
             return
+        # The context was recorded when the work was accepted; the key may
+        # have been revoked, or the member removed, since. Refused here, the
+        # interaction fails before anything runs as them.
+        ctx = await self.context_admission.admit(ctx, db)
         mode = str(job.get("mode") or "")
         if mode == "direct":
             coordinator = build_response_projection_coordinator(db=db, ctx=ctx)
