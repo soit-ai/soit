@@ -39,9 +39,7 @@ from app.kernel.ports.vector.interface import VectorPort
 from app.kernel.runtime.db.models.audit import AuditEvent
 from app.kernel.runtime.db.models.runs import Run, RunCostEntry
 from app.kernel.runtime.runs.schemas import (
-    RunCostByModelResponse,
     RunCostByModeResponse,
-    RunCostByProviderResponse,
     RunCostSummaryResponse,
     RunResponse,
 )
@@ -2147,116 +2145,6 @@ class KnowledgeRuntimeService:
         return [
             RunCostByModeResponse(mode=key, **value)
             for key, value in sorted(buckets.items(), key=lambda item: item[0])
-        ]
-
-    @rbac_guard(RESOURCE_KNOWLEDGE, "read", resource_id_arg="knowledge_id", visibility_resolver=_knowledge_visibility)
-    async def summarize_run_costs_by_provider_for_knowledge(
-        self,
-        knowledge_id: str,
-        *,
-        mode: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        kind: str | None = None,
-    ) -> list[RunCostByProviderResponse]:
-        """Summarize run cost metrics by provider scoped to a knowledge."""
-        await self.get_knowledge(knowledge_id)
-        runs = await self._list_knowledge_runs_raw(
-            knowledge_id=knowledge_id,
-            mode=mode,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            kind=kind,
-        )
-        entries = await self._list_knowledge_cost_entries([run.id for run in runs])
-
-        buckets: dict[str | None, dict[str, int]] = {}
-        for entry in entries:
-            provider = entry.provider
-            bucket = buckets.setdefault(
-                provider,
-                {
-                    "tokens_prompt": 0,
-                    "tokens_completion": 0,
-                    "embedding_count": 0,
-                    "rerank_count": 0,
-                    "ms_total": 0,
-                    "storage_bytes": 0,
-                },
-            )
-            if entry.prompt_tokens:
-                bucket["tokens_prompt"] += int(entry.prompt_tokens)
-            if entry.completion_tokens:
-                bucket["tokens_completion"] += int(entry.completion_tokens)
-            if entry.unit in ("embeddings", "embedding"):
-                bucket["embedding_count"] += int(entry.quantity)
-            if entry.unit == "rerank":
-                bucket["rerank_count"] += int(entry.quantity)
-            if entry.unit == "ms":
-                bucket["ms_total"] += int(entry.quantity)
-            if entry.unit == "bytes":
-                bucket["storage_bytes"] += int(entry.quantity)
-
-        return [
-            RunCostByProviderResponse(provider=key, **value)
-            for key, value in sorted(buckets.items(), key=lambda item: (item[0] or ""))
-        ]
-
-    @rbac_guard(RESOURCE_KNOWLEDGE, "read", resource_id_arg="knowledge_id", visibility_resolver=_knowledge_visibility)
-    async def summarize_run_costs_by_model_for_knowledge(
-        self,
-        knowledge_id: str,
-        *,
-        mode: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        kind: str | None = None,
-    ) -> list[RunCostByModelResponse]:
-        """Summarize run cost metrics by model scoped to a knowledge."""
-        await self.get_knowledge(knowledge_id)
-        runs = await self._list_knowledge_runs_raw(
-            knowledge_id=knowledge_id,
-            mode=mode,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            kind=kind,
-        )
-        entries = await self._list_knowledge_cost_entries([run.id for run in runs])
-
-        buckets: dict[str | None, dict[str, int]] = {}
-        for entry in entries:
-            model_ref = entry.model_ref
-            bucket = buckets.setdefault(
-                model_ref,
-                {
-                    "tokens_prompt": 0,
-                    "tokens_completion": 0,
-                    "embedding_count": 0,
-                    "rerank_count": 0,
-                    "ms_total": 0,
-                    "storage_bytes": 0,
-                },
-            )
-            if entry.prompt_tokens:
-                bucket["tokens_prompt"] += int(entry.prompt_tokens)
-            if entry.completion_tokens:
-                bucket["tokens_completion"] += int(entry.completion_tokens)
-            if entry.unit in ("embeddings", "embedding"):
-                bucket["embedding_count"] += int(entry.quantity)
-            if entry.unit == "rerank":
-                bucket["rerank_count"] += int(entry.quantity)
-            if entry.unit == "ms":
-                bucket["ms_total"] += int(entry.quantity)
-            if entry.unit == "bytes":
-                bucket["storage_bytes"] += int(entry.quantity)
-
-        return [
-            RunCostByModelResponse(model_ref=key, **value)
-            for key, value in sorted(buckets.items(), key=lambda item: (item[0] or ""))
         ]
 
     @rbac_guard(RESOURCE_KNOWLEDGE, "read", resource_id_arg="knowledge_id", visibility_resolver=_knowledge_visibility)
