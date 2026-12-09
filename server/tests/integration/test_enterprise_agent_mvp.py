@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -74,13 +73,6 @@ class QueueLLMPort(LLMPort):
             tokens_used=0,
             model=model,
         )
-
-
-class StubMemoryService:
-    """Memory stub returning no enterprise memories."""
-
-    async def query_memory(self, data, run_id=None):
-        return [SimpleNamespace(memory=SimpleNamespace(content_summary="enterprise mvp", content={}), score=0.1)]
 
 
 class EmptySecretsPort(SecretsPort):
@@ -254,7 +246,6 @@ async def test_enterprise_agent_mvp_publishes_and_executes_with_knowledge_workfl
             ctx=tenant1_ctx,
             llm_port=agent_llm,
             tool_port=RegistryToolRouterPort(),
-            memory_service=StubMemoryService(),
             workflow_knowledge_query_port=workflow_knowledge_query_port,
         )
         agent = await agent_service.create_agent(
@@ -289,8 +280,6 @@ async def test_enterprise_agent_mvp_publishes_and_executes_with_knowledge_workfl
                     "tool_refs": ["builtin.ticket.create_review_ticket"],
                     "workflow_refs": [workflow_ref],
                 },
-                memory_strategy="planner_only",
-                memory_top_k=1,
                 verify=False,
             ),
         )

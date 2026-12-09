@@ -73,8 +73,10 @@ const agent = {
 
 /**
  * `ver_2` is the draft the Build tab edits. Its spec carries limits and
- * policies the console has no control for (max_iterations, verify, memory,
- * workflow_refs) so the save can be checked for carrying them through.
+ * policies the console has no control for (max_iterations, verify,
+ * workflow_refs) so the save can be checked for carrying them through. Its
+ * memory section, written by an older release, is not carried: memory was
+ * removed.
  */
 const draftSpec = {
   runtime: 'agent_runtime_v1',
@@ -286,6 +288,7 @@ test('Save draft writes the agent record and a new version from the edited spec'
   expect(put).toMatchObject({ name: 'support-triage-v2', description: 'Ticket triage' })
 
   await expect.poll(() => versionPost).not.toBeNull()
+  expect(versionPost).not.toHaveProperty('memory_strategy')
   expect(versionPost).toMatchObject({
     system_prompt: 'Be terse and cite sources.',
     temperature: 0.2,
@@ -300,8 +303,6 @@ test('Save draft writes the agent record and a new version from the edited spec'
     cost_currency: 'USD',
     failure_strategy: 'respond',
     verify: true,
-    memory_strategy: 'planner_only',
-    memory_top_k: 5,
     bindings: {
       model_ref: 'claude-sonnet-5',
       tool_refs: ['tool:helpdesk', 'tool:pager'],

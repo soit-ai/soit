@@ -102,7 +102,6 @@ async def test_agent_api_create_publish_and_execute(async_client, async_db, ctx)
             ctx=ctx,
             llm_port=llm_port,
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -274,7 +273,6 @@ async def test_agent_api_tool_calls_appear_in_response_detail(async_client, asyn
                 ]
             ),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -420,7 +418,6 @@ async def test_agent_api_workbench_returns_agent_rows_and_runtime_metrics(async_
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -579,7 +576,6 @@ async def test_agent_api_workflow_binding_executes_ticket_workflow(async_client,
                 ]
             ),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -779,7 +775,6 @@ async def test_agent_api_enterprise_demo_smoke_links_knowledge_tool_workflow_res
                 trace_writer=TraceWriter(async_db, ctx),
                 enable_egress_check=False,
             ),
-            memory_service=None,
         )
 
     monkeypatch.setattr("app.modules.knowledge.runtime.tool_entrypoint.knowledge_query", fake_knowledge_query)
@@ -996,7 +991,6 @@ async def test_agent_api_rejects_client_supplied_attachment_history(async_client
             ctx=ctx,
             llm_port=llm_port,
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -1062,7 +1056,6 @@ async def test_agent_api_persists_budget_status_in_response_usage(async_client, 
                 ]
             ),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -1135,7 +1128,6 @@ async def test_agent_api_persists_failed_assistant_message_for_chat_history(asyn
             ctx=ctx,
             llm_port=FailingLLMPort(),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     headers = {"X-Tenant-Id": "test-tenant", "X-Workspace-Id": "test-workspace"}
@@ -1217,7 +1209,6 @@ async def test_agent_api_accepts_mcp_tool_refs_via_tool_refs(async_client, async
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -1270,7 +1261,6 @@ async def test_agent_api_publish_and_rollback_keep_head_and_live_separate(async_
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -1364,7 +1354,6 @@ async def test_agent_api_execute_rejects_forbidden_override_fields(async_client,
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = _override_agent_application_service
@@ -1424,7 +1413,6 @@ async def test_agent_api_moves_a_draft_through_review(async_client, async_db, ct
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     headers = {"X-Tenant-Id": "test-tenant", "X-Workspace-Id": "test-workspace"}
@@ -1500,7 +1488,6 @@ async def test_agent_api_refuses_to_review_a_version_that_is_already_live(async_
             ctx=ctx,
             llm_port=QueueLLMPort([]),
             tool_port=StubToolPort(),
-            memory_service=None,
         )
 
     headers = {"X-Tenant-Id": "test-tenant", "X-Workspace-Id": "test-workspace"}

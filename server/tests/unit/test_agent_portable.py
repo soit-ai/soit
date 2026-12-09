@@ -41,8 +41,6 @@ FULL = AgentVersionCreate(
         workflow_refs=[],
         skill_refs=["skill:summarise"],
     ),
-    memory_strategy="system_message",
-    memory_top_k=3,
     verify=True,
     failure_strategy="abort",
 )

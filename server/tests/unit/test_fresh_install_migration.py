@@ -87,6 +87,7 @@ APPROVAL_SELF_AND_REMINDERS_PATH = VERSIONS_ROOT / "20261003110000_approval_self
 RUNS_SCOPE_CREATED_INDEX_PATH = VERSIONS_ROOT / "20261126100000_runs_scope_created_index.py"
 DROP_TENANT_PLAN_PATH = VERSIONS_ROOT / "20261126110000_drop_tenant_plan.py"
 TENANT_MEMBER_ROLE_PATH = VERSIONS_ROOT / "20261126120000_tenant_member_role.py"
+DROP_MEMORIES_PATH = VERSIONS_ROOT / "20261209100000_drop_memories.py"
 SNAPSHOT_PATH = SERVER_ROOT / "alembic" / "schema" / "20260718140000.json"
 N1_SOURCE_COMMIT = "5cbdec2946d22c98dd364fc535007e55dcfe1580"
 
@@ -170,6 +171,7 @@ def test_fresh_install_has_one_root_revision() -> None:
         RUNS_SCOPE_CREATED_INDEX_PATH.name,
         DROP_TENANT_PLAN_PATH.name,
         TENANT_MEMBER_ROLE_PATH.name,
+        DROP_MEMORIES_PATH.name,
     ]
 
     module = _load_baseline()

@@ -18,9 +18,8 @@ from app.middleware.auth import get_current_context
 from app.modules.agent.application.application_service import AgentApplicationService
 from app.modules.agent.application.service import AgentService
 from app.modules.agent.runtime.emitter import EventEmitter
-from app.modules.memory.application.service import MemoryService
 from app.wiring import get_container
-from app.wiring.services import build_agent_service, build_memory_service
+from app.wiring.services import build_agent_service
 
 AgentResponseStarted = Callable[[Response, ResponseService], Awaitable[None]]
 
@@ -47,13 +46,11 @@ def get_agent_service(
     trace_writer = TraceWriter(db, ctx, event_bus=container.get_event_bus())
     llm_port = container.get_llm_port(ctx=ctx, trace_writer=trace_writer)
     tool_port = container.get_tool_port(ctx=ctx, trace_writer=trace_writer)
-    memory_service: MemoryService = build_memory_service(db=db, ctx=ctx)
     return AgentService(
         db=db,
         ctx=ctx,
         llm_port=llm_port,
         tool_port=tool_port,
-        memory_service=memory_service,
         trace_writer=trace_writer,
     )
 

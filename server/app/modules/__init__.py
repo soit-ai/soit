@@ -10,7 +10,6 @@ from app.modules.identity.domain import models as identity_models  # noqa: F401
 from app.modules.knowledge.domain import (
     models as knowledge_storage_models,  # noqa: F401
 )
-from app.modules.memory.domain import models as memory_models  # noqa: F401
 from app.modules.notification.domain import models as notification_models  # noqa: F401
 from app.modules.observe.domain import models as observe_models  # noqa: F401
 from app.modules.plugin.domain import models as plugin_models  # noqa: F401

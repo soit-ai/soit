@@ -184,7 +184,6 @@ def test_new_workspace_completes_governed_main_journeys_without_seed_data(
             ctx=ctx,
             llm_port=JourneyLLMPort(),
             tool_port=JourneyToolPort(),
-            memory_service=None,
         )
 
     app.dependency_overrides[get_agent_application_service] = override_agent_service

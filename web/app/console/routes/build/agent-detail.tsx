@@ -60,8 +60,7 @@ type AgentTab = 'build' | 'monitor' | 'publish' | 'settings'
 /**
  * `spec_json` is the soit agent runtime spec (agent_spec.schema.json):
  * { runtime, system_prompt, temperature, planner, bindings: { model_ref,
- * knowledge_refs, tool_refs, workflow_refs, skill_refs }, memory, limits,
- * policies }.
+ * knowledge_refs, tool_refs, workflow_refs, skill_refs }, limits, policies }.
  */
 function readSpec(version?: AgentVersion | null): Record<string, any> {
   const spec = version?.spec_json
@@ -353,8 +352,6 @@ export default function ConsoleAgentDetail() {
   const specBindings = readRecord(spec.bindings)
   const limits = readRecord(spec.limits)
   const policies = readRecord(spec.policies)
-  const memory = readRecord(spec.memory)
-  const memoryPolicy = readRecord(memory.policy)
 
   // The Build tab edits the current editor state, so bind against that version.
   const bindingsQuery = useQuery({
@@ -440,8 +437,6 @@ export default function ConsoleAgentDetail() {
     cost_currency: carryString(policies.cost_currency),
     failure_strategy: carryString(policies.failure_strategy),
     verify: typeof policies.verify === 'boolean' ? policies.verify : undefined,
-    memory_strategy: carryString(memory.type),
-    memory_top_k: carryNumber(memoryPolicy.top_k),
     bindings: {
       model_ref: draft.modelRef,
       tool_refs: draft.toolRefs,

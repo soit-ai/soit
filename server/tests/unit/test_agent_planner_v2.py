@@ -98,34 +98,6 @@ async def test_planner_returns_provider_reasoning_and_forwards_effort():
 
 
 @pytest.mark.asyncio
-async def test_planner_injects_memory_context():
-    """Memory context is prepended as system message."""
-
-    class RecordingLLM(InMemoryLLMPort):
-        def __init__(self):
-            self.captured_messages = None
-
-        async def chat(self, messages, model, temperature=None, max_tokens=None, *, tools=None, tool_choice=None, **kwargs):
-            self.captured_messages = messages
-            return ChatResponse(text="ok", tokens_prompt=1, tokens_completion=1, finish_reason="stop")
-
-    llm = RecordingLLM()
-    planner = AgentPlanner(llm)
-
-    await planner.plan(
-        messages=[ChatMessage(role="user", content="hello")],
-        tool_definitions=None,
-        memory_context="User prefers dark mode",
-        model="test-model",
-        temperature=None,
-        run_id="run_1",
-    )
-
-    assert llm.captured_messages[0].role == "system"
-    assert "User prefers dark mode" in llm.captured_messages[0].content
-
-
-@pytest.mark.asyncio
 async def test_planner_without_tools_does_not_pass_tools_to_llm():
     """When no tool_definitions, tools param is not passed."""
 

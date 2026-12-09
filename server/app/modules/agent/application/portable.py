@@ -70,14 +70,12 @@ def version_create_from_spec(spec: dict[str, Any]) -> AgentVersionCreate:
     """The creation payload that builds ``spec``: the inverse of the version spec builder.
 
     A stored spec carries the same values under the runtime's names (``limits``,
-    ``policies``, ``memory``); read back into the creation shape, a re-created
+    ``policies``); read back into the creation shape, a re-created
     version has the same checksum as the exported one.
     """
     bindings = spec.get("bindings") or {}
     limits = spec.get("limits") or {}
     policies = spec.get("policies") or {}
-    memory = spec.get("memory") or {}
-    memory_policy = memory.get("policy") or {}
     timeout_ms = limits.get("timeout_ms")
     return AgentVersionCreate(
         system_prompt=spec.get("system_prompt"),
@@ -101,8 +99,6 @@ def version_create_from_spec(spec: dict[str, Any]) -> AgentVersionCreate:
             workflow_refs=list(bindings.get("workflow_refs") or []),
             skill_refs=list(bindings.get("skill_refs") or []),
         ),
-        memory_strategy=memory.get("type"),
-        memory_top_k=memory_policy.get("top_k"),
         verify=policies.get("verify"),
         failure_strategy=policies.get("failure_strategy"),
     )

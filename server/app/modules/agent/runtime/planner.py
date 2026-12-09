@@ -41,7 +41,6 @@ class AgentPlanner:
         model: str,
         temperature: float | None,
         run_id: str,
-        memory_context: str | None = None,
         rag_context: str | None = None,
         reasoning_effort: str | None = None,
     ) -> PlanResult:
@@ -53,14 +52,6 @@ class AgentPlanner:
                 ChatMessage(
                     role="system",
                     content=f"Retrieved knowledge context:\n{rag_context}",
-                ),
-            )
-        if memory_context:
-            planning_messages.insert(
-                0,
-                ChatMessage(
-                    role="system",
-                    content=f"Relevant memory context:\n{memory_context}",
                 ),
             )
 

@@ -100,7 +100,6 @@ from app.modules.evaluation.application.service import (
 )
 from app.modules.evaluation.domain.models import RegressionModelReplay
 from app.modules.identity.application.display import resolve_user_display_names_async
-from app.modules.memory.application.service import MemoryService
 from app.modules.versioning.application.service import VersionControlService
 
 if TYPE_CHECKING:
@@ -181,7 +180,6 @@ class AgentApplicationService:
         *,
         llm_port: LLMPort,
         tool_port: ToolPort,
-        memory_service: MemoryService | None = None,
         trace_writer: TraceWriter | None = None,
         response_service: ResponseService | None = None,
         attachment_service: AttachmentService | None = None,
@@ -199,7 +197,6 @@ class AgentApplicationService:
         self.ctx = ctx
         self.llm_port = llm_port
         self.tool_port = tool_port
-        self.memory_service = memory_service
         self.workflow_knowledge_query_port = workflow_knowledge_query_port
         # A bound workflow's concurrent nodes run on their own sessions; each
         # needs a knowledge port built on that session, not on the agent's.
@@ -390,10 +387,6 @@ class AgentApplicationService:
 
     def _build_spec(self, data: AgentVersionCreate) -> dict[str, Any]:
         bindings = data.bindings
-        memory_enabled = data.memory_strategy is not None or data.memory_top_k is not None
-        memory_policy: dict[str, Any] = {}
-        if data.memory_top_k is not None:
-            memory_policy["top_k"] = data.memory_top_k
         limits: dict[str, Any] = {
             "max_iterations": data.max_iterations,
             "max_tool_calls": data.max_tool_calls,
@@ -423,11 +416,6 @@ class AgentApplicationService:
                 "tool_refs": self._normalize_ref_list(bindings.tool_refs),
                 "workflow_refs": self._normalize_ref_list(bindings.workflow_refs),
                 "skill_refs": self._normalize_ref_list(bindings.skill_refs),
-            },
-            "memory": {
-                "enabled": memory_enabled or None,
-                "type": data.memory_strategy,
-                "policy": memory_policy or None,
             },
             "limits": limits,
             "policies": policies,
@@ -485,8 +473,6 @@ class AgentApplicationService:
     async def _request_from_version(self, version: AgentVersion, inputs: dict[str, Any]) -> AgentRuntimeRequest:
         spec = version.spec_json or {}
         binding_spec = spec.get("bindings") or {}
-        memory_spec = spec.get("memory") or {}
-        memory_policy = (memory_spec.get("policy") or {}) if isinstance(memory_spec, dict) else {}
         limits = spec.get("limits") or {}
         policies = spec.get("policies") or {}
         public_request = AgentRunRequest.model_validate(inputs)
@@ -499,10 +485,6 @@ class AgentApplicationService:
                 if value is not None:
                     return value
             return default
-
-        memory_enabled = bool(memory_spec.get("enabled")) if isinstance(memory_spec, dict) else False
-        memory_strategy = (memory_spec.get("type") or "planner_only") if memory_enabled else None
-        memory_top_k = (memory_policy.get("top_k") or 5) if memory_enabled else None
 
         messages = [{"role": "user", "content": public_request.input}]
         system_prompt = spec.get("system_prompt")
@@ -529,9 +511,6 @@ class AgentApplicationService:
             "cost_currency": policies.get("cost_currency") or "USD",
             "rag_top_k": limits.get("rag_top_k") or 5,
             "rag_strategy": policies.get("rag_strategy") or "system_message",
-            "memory_query": None,
-            "memory_strategy": memory_strategy,
-            "memory_top_k": memory_top_k,
             "context_window_messages": limits.get("context_window_messages"),
             "context_window_chars": limits.get("context_window_chars"),
             # Verification is a second model call per turn; a version opts in
@@ -597,7 +576,6 @@ class AgentApplicationService:
             llm_port=self.llm_port,
             tool_port=tool_port,
             tool_resolver=self.tool_resolver,
-            memory_service=self.memory_service,
             response_service=self.response_service,
             trace_writer=self.trace_writer,
             workflow_executor=execute_workflow_binding,

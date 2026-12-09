@@ -53,7 +53,6 @@ from app.modules.agent.runtime.emitter import EventEmitter, noop_emitter
 from app.modules.agent.runtime.executor import AgentExecutor
 from app.modules.agent.runtime.planner import AgentPlanner, PlanResult
 from app.modules.agent.runtime.verifier import AgentVerifier
-from app.modules.memory.application.service import MemoryService
 from app.settings.settings import settings
 
 
@@ -99,7 +98,6 @@ class AgentService:
         llm_port: LLMPort,
         tool_port: ToolPort,
         tool_resolver: ToolResolver | None = None,
-        memory_service: MemoryService | None = None,
         response_service: ResponseService | None = None,
         trace_writer: TraceWriter | None = None,
         rate_limiter: RateLimiter | None = None,
@@ -113,7 +111,6 @@ class AgentService:
         self.llm_port = llm_port
         self.tool_port = tool_port
         self.tool_resolver = tool_resolver
-        self.memory_service = memory_service
         self.response_service = response_service
         self.trace_writer = trace_writer
         self.rate_limiter = rate_limiter or RateLimiter()
@@ -448,38 +445,6 @@ class AgentService:
             max_messages=data.context_window_messages,
             max_chars=data.context_window_chars,
         )
-
-    async def _with_memory_context(
-        self,
-        messages: list[ChatMessage],
-        data: AgentRuntimeRequest,
-        checkpoint: dict[str, Any],
-        run_id: str,
-    ) -> tuple[list[ChatMessage], str | None]:
-        """Recall memory for a fresh run; either prepend it or hand it to the planner."""
-        if checkpoint:
-            return messages, checkpoint.get("memory_context")
-        memory_context: str | None = None
-        if self.memory_service and (data.memory_strategy or data.memory_query or data.memory_top_k):
-            query_text = data.memory_query or data.messages[-1].content
-            try:
-                results = await self.memory_service.query_memory(
-                    self._build_memory_query(query_text=query_text, top_k=data.memory_top_k or 5),
-                    run_id=run_id,
-                )
-                memory_lines = []
-                for item in results:
-                    summary = item.memory.content_summary or str(item.memory.content)
-                    memory_lines.append(f"- {summary}")
-                if memory_lines:
-                    memory_context = "\n".join(memory_lines)
-            except Exception:
-                memory_context = None
-
-        if memory_context and data.memory_strategy in ("system_message", "user_message"):
-            role = "system" if data.memory_strategy == "system_message" else "user"
-            return [ChatMessage(role=role, content=f"Memory context:\n{memory_context}"), *messages], None
-        return messages, memory_context
 
     async def _with_rag_context(
         self,
@@ -918,7 +883,6 @@ class AgentService:
 
         checkpoint = data.approval_checkpoint or {}
         messages = self._initial_messages(data, checkpoint)
-        messages, memory_context = await self._with_memory_context(messages, data, checkpoint, run_id)
         messages, rag_context, rag_citations = await self._with_rag_context(messages, data, checkpoint, run_id)
 
         model = data.model_ref
@@ -1047,7 +1011,6 @@ class AgentService:
                             model=model,
                             temperature=data.temperature,
                             run_id=run_id,
-                            memory_context=memory_context,
                             rag_context=rag_context,
                             reasoning_effort=data.reasoning_effort,
                         )
@@ -1201,7 +1164,6 @@ class AgentService:
                                 "cost_total": cost_total,
                                 "elapsed_seconds": elapsed_before_resume
                                 + (time.monotonic() - started_at),
-                                "memory_context": memory_context,
                                 "rag_context": rag_context,
                                 "citations": rag_citations,
                             }
@@ -1646,11 +1608,6 @@ class AgentService:
         if not chunks:
             return None, citations
         return "\n---\n".join(chunks), citations
-
-    def _build_memory_query(self, query_text: str, top_k: int):
-        """Build memory query request."""
-        from app.modules.memory.application.schemas import MemoryQuery
-        return MemoryQuery(query=query_text, top_k=top_k, memory_type=None, user_id=self.ctx.user_id)
 
     def _apply_context_window(
         self,

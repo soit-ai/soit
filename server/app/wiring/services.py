@@ -76,10 +76,6 @@ from app.modules.knowledge.runtime.index_builder import IndexBuilder
 from app.modules.knowledge.runtime.pipeline import DocumentPipeline
 from app.modules.knowledge.runtime.retrieval import RetrievalService
 
-# Memory
-from app.modules.memory.application.service import MemoryService
-from app.modules.memory.infra.repository import MemoryRepository
-
 # Modelhub
 from app.modules.modelhub.application.service import ModelHubService
 from app.modules.modelhub.application.virtual_models import VirtualModelService
@@ -529,7 +525,6 @@ def build_agent_service(*, db: AsyncSession, ctx: RequestContext) -> AgentApplic
         ctx=ctx,
         llm_port=llm_port,
         tool_port=tool_port,
-        memory_service=build_memory_service(db=db, ctx=ctx),
         trace_writer=trace_writer,
         response_service=build_response_service(db=db, ctx=ctx),
         attachment_service=AttachmentService(
@@ -556,22 +551,6 @@ def build_agent_service(*, db: AsyncSession, ctx: RequestContext) -> AgentApplic
         tool_catalog=WorkspaceToolCatalog(
             db, tool_port if isinstance(tool_port, BuiltinToolRegistrationPort) else None
         ),
-    )
-
-
-def build_memory_service(*, db: AsyncSession, ctx: RequestContext) -> MemoryService:
-    memory_repo = MemoryRepository(db, ctx)
-    container = get_container()
-    trace_writer = TraceWriter(db, ctx, event_bus=container.get_event_bus())
-    llm_port = container.get_llm_port(ctx=ctx, trace_writer=trace_writer)
-    vector_port = container.get_vector_port(ctx=ctx, trace_writer=trace_writer)
-    return MemoryService(
-        db=db,
-        ctx=ctx,
-        memory_repo=memory_repo,
-        llm_port=llm_port,
-        vector_port=vector_port,
-        trace_writer=trace_writer,
     )
 
 

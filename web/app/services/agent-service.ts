@@ -90,8 +90,6 @@ export interface AgentVersionCreateRequest {
   max_tokens_total?: number
   max_cost?: number
   cost_currency?: string
-  memory_strategy?: string
-  memory_top_k?: number
   verify?: boolean
   failure_strategy?: string
   bindings?: {

@@ -298,6 +298,12 @@ record for operators.
 
 ### Removed
 
+- Agent memory. Nothing wrote a memory (only tests created one), so every
+  recall an agent made came back empty. The memory module, the agent's
+  recall step and the `memories` table (migration `20261209100000`) are
+  removed, along with `memory_spec.schema.json`. New agent versions carry no
+  `memory` section; `memory_strategy` and `memory_top_k` are still accepted
+  when creating a version, so older clients keep working, but are ignored.
 - The console's translation catalogue keeps only the namespaces it reads.
   Twelve namespaces left over from the earlier console (agent, knowledge,
   plugin, run, safe, task, tools, observe, layout, login, store, register)

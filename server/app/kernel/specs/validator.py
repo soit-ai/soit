@@ -109,9 +109,6 @@ class SpecValidator:
     def validate_runtrace_spec(self, document: JsonDict, *, version: str = "v1") -> list[SpecIssue]:
         return self.validate("runtrace_spec", document, version=version)
 
-    def validate_memory_spec(self, document: JsonDict, *, version: str = "v1") -> list[SpecIssue]:
-        return self.validate("memory_spec", document, version=version)
-
 
 validator = SpecValidator()
 

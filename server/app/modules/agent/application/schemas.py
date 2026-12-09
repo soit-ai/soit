@@ -166,11 +166,12 @@ class AgentVersionCreate(BaseModel):
     memory_strategy: str | None = Field(
         default=None,
         pattern="^(planner_only|system_message|user_message)$",
+        deprecated=True,
     )
-    """Memory injection strategy."""
+    """Deprecated and ignored: agent memory was removed. Accepted so older clients keep working."""
 
-    memory_top_k: int | None = Field(default=None, ge=1, le=50)
-    """Number of memory items to fetch."""
+    memory_top_k: int | None = Field(default=None, ge=1, le=50, deprecated=True)
+    """Deprecated and ignored, as ``memory_strategy``."""
 
     verify: bool | None = None
     """Enable response verification."""
@@ -446,18 +447,6 @@ class _AgentRuntimeOptions(BaseModel):
         pattern="^(system_message|planner_context)$",
     )
     """How to inject RAG context: system_message prepends, planner_context passes to planner."""
-
-    memory_query: str | None = None
-    """Override memory query."""
-
-    memory_strategy: str | None = Field(
-        default=None,
-        pattern="^(planner_only|system_message|user_message)$",
-    )
-    """Memory injection strategy."""
-
-    memory_top_k: int | None = Field(default=None, ge=1, le=50)
-    """Number of memory items to fetch."""
 
     context_window_messages: int | None = Field(default=None, ge=1, le=200)
     """Max number of recent messages to keep in context."""

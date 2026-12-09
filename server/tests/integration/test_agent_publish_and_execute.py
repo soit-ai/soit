@@ -1,6 +1,5 @@
 """Integration tests for the new Agent aggregate flow."""
 
-from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError as PydanticValidationError
@@ -73,14 +72,6 @@ class CapturingSkillRuntimePort(PluginRuntimePort):
         return "Bound skill context:\n[skill:triage]\nRuntime rendered triage policy."
 
 
-class StubMemoryService:
-    """Memory stub returning one summary."""
-
-    async def query_memory(self, data, run_id=None):
-        memory = SimpleNamespace(content_summary="remembered", content={"text": "remembered"})
-        return [SimpleNamespace(memory=memory, score=0.9)]
-
-
 class CapturingRunner:
     """Runner stub that captures the request passed by execute_agent."""
 
@@ -123,7 +114,6 @@ async def test_publish_agent_version_replays_regression_cases_before_publish(asy
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
         regression_evaluator=regression_service,
     )
     agent = await service.create_agent(AgentCreate(name="eval-agent"))
@@ -188,7 +178,6 @@ async def test_publish_agent_version_blocks_when_regression_report_fails(async_d
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
         regression_evaluator=regression_service,
     )
     agent = await service.create_agent(AgentCreate(name="eval-failure-agent"))
@@ -264,7 +253,6 @@ async def test_publish_and_execute_agent_creates_bindings_threads_and_tasks(asyn
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
 
     agent = await service.create_agent(
@@ -297,8 +285,6 @@ async def test_publish_and_execute_agent_creates_bindings_threads_and_tasks(asyn
                 "workflow_refs": ["wf:handoff"],
                 "skill_refs": ["skill:triage"],
             },
-            memory_strategy="planner_only",
-            memory_top_k=3,
             verify=True,
         ),
     )
@@ -413,7 +399,6 @@ async def test_execute_agent_records_tool_calls_in_response_detail(async_db, ten
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
 
     agent = await service.create_agent(
@@ -433,8 +418,6 @@ async def test_execute_agent_records_tool_calls_in_response_detail(async_db, ten
                 "model_ref": "model:test:primary",
                 "tool_refs": ["tool:test:echo"],
             },
-            memory_strategy="planner_only",
-            memory_top_k=3,
             verify=True,
         ),
     )
@@ -528,7 +511,6 @@ async def test_execute_agent_persists_knowledge_citations_in_response_output(
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
 
     agent = await service.create_agent(
@@ -591,7 +573,6 @@ async def test_execute_agent_rejects_execution_override_keys_from_direct_service
         ctx=tenant1_ctx,
         llm_port=QueueLLMPort([]),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
 
     agent = await service.create_agent(
@@ -638,7 +619,6 @@ async def test_execute_agent_resolves_runtime_request_from_published_version(asy
         ctx=tenant1_ctx,
         llm_port=QueueLLMPort([]),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
         plugin_runtime_port=skill_runtime,
     )
     runner = CapturingRunner()
@@ -759,8 +739,6 @@ async def test_execute_agent_resolves_runtime_request_from_published_version(asy
     assert runner.request.tool_refs == ["tool:test:echo"]
     assert runner.request.workflow_refs == ["wf:handoff"]
     assert runner.request.skill_refs == ["skill:triage"]
-    assert runner.request.memory_strategy is None
-    assert runner.request.memory_top_k is None
     assert runner.request.system_prompt == "Use the published contract."
     assert runner.request.messages[0].role == "system"
     assert "Use the published contract." in runner.request.messages[0].content
@@ -776,7 +754,6 @@ async def test_execute_agent_requires_published_version(async_db, tenant1_ctx: R
         ctx=tenant1_ctx,
         llm_port=QueueLLMPort([]),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
 
     agent = await service.create_agent(
@@ -844,7 +821,6 @@ async def test_execute_agent_persists_a_replayable_interaction_snapshot(
             ]
         ),
         tool_port=StubToolPort(),
-        memory_service=StubMemoryService(),
     )
     agent = await service.create_agent(
         AgentCreate(

@@ -64,19 +64,6 @@ class StubToolPort(ToolPort):
         return self.response
 
 
-class StubMemoryService:
-    """Stub memory service."""
-
-    def __init__(self, summary: str):
-        self.summary = summary
-        self.queries = []
-
-    async def query_memory(self, data, run_id=None):
-        self.queries.append(data)
-        memory = SimpleNamespace(content_summary=self.summary, content={"text": self.summary})
-        return [SimpleNamespace(memory=memory, score=0.9)]
-
-
 def _make_stub_resolver(tool_port=None):
     """Create a ToolResolver with a stub router."""
     router = tool_port if isinstance(tool_port, RegistryToolRouterPort) else RegistryToolRouterPort()
