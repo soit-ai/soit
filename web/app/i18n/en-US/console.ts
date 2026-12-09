@@ -107,7 +107,6 @@ const translation = {
     results: 'Results',
     toggleTheme: 'Toggle theme',
     notifications: 'Notifications',
-    feedback: 'Feedback',
     docs: 'Documentation & repository',
     collapsePanel: 'Hide side panel',
     expandPanel: 'Show side panel',

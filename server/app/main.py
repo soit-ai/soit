@@ -562,7 +562,6 @@ from app.api.v1.diagnostics.router import router as diagnostics_router  # noqa: 
 from app.api.v1.embeddings.router import router as embeddings_router  # noqa: E402
 from app.api.v1.evaluation.router import router as evaluation_router  # noqa: E402
 from app.api.v1.exports.router import router as exports_router  # noqa: E402
-from app.api.v1.feedback.router import router as feedback_router  # noqa: E402
 from app.api.v1.health.router import router as health_router  # noqa: E402
 from app.api.v1.identity.router import router as identity_router  # noqa: E402
 from app.api.v1.images.router import router as images_router  # noqa: E402
@@ -615,7 +614,6 @@ def include_routes(target: FastAPI, role: str) -> None:
     target.include_router(schedule_router, prefix="/api/v1/schedules", tags=["schedules"])
     target.include_router(thread_router, prefix="/api/v1/threads", tags=["threads"])
     target.include_router(evaluation_router, prefix="/api/v1/evaluations", tags=["evaluations"])
-    target.include_router(feedback_router, prefix="/api/v1/feedback", tags=["feedback"])
     target.include_router(diagnostics_router, prefix="/api/v1/diagnostics", tags=["diagnostics"])
     target.include_router(search_router, prefix="/api/v1/search", tags=["search"])
     target.include_router(notification_router, prefix="/api/v1/notifications", tags=["notifications"])

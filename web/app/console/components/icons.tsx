@@ -73,14 +73,6 @@ export const IconSettings = makeIcon(
   17
 )
 
-export const IconFeedback = makeIcon(
-  <>
-    <path d="m22 2-7 20-4-9-9-4 20-7Z" />
-    <path d="M22 2 11 13" />
-  </>,
-  15
-)
-
 export const IconDocs = makeIcon(
   <>
     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z" />

@@ -47,7 +47,7 @@ app/
 ├── auth/                     # Sign-in, sign-up and password reset pages
 ├── extensions/               # Edition extension points (the auth panel)
 ├── features/                 # Larger feature modules (workflow builder, model config)
-├── system/                   # Feedback and notifications pages
+├── system/                   # Notifications page
 ├── components/               # Shared UI primitives (`ui/`) and app providers
 ├── services/                 # API clients, one per backend area
 ├── stores/                   # Zustand stores
@@ -72,7 +72,7 @@ app/
 | `/observe/*` | `console/routes/observe/` |
 | `/govern/*` | `console/routes/govern/` |
 | `/settings/:section?` | `console/routes/settings.tsx` |
-| `/feedback`, `/notifications` | `system/` |
+| `/notifications` | `system/` |
 | `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/accept-invitation` | `auth/` |
 
 Earlier top-level URLs such as `/agents`, `/workflow/:id` and `/tasks` redirect

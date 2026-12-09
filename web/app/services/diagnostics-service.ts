@@ -42,7 +42,6 @@ export interface DiagnosticsSnapshot {
     threads: number | null
     active_runs: number | null
     failed_runs_24h: number | null
-    open_feedback: number | null
   }
   edition?: EditionDiagnostic
 }

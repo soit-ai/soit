@@ -109,7 +109,6 @@ const translation = {
     results: '结果',
     toggleTheme: '切换主题',
     notifications: '通知',
-    feedback: '反馈',
     docs: '文档与代码仓库',
     collapsePanel: '隐藏侧边栏',
     expandPanel: '显示侧边栏',

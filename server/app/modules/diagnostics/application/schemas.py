@@ -31,7 +31,6 @@ class WorkspaceDiagnostic(BaseModel):
     threads: int | None = None
     active_runs: int | None = None
     failed_runs_24h: int | None = None
-    open_feedback: int | None = None
 
 
 class ExtensionDiagnostic(BaseModel):

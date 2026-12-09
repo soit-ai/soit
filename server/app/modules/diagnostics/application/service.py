@@ -24,7 +24,6 @@ from app.modules.diagnostics.application.schemas import (
     ProcessDiagnostic,
     WorkspaceDiagnostic,
 )
-from app.modules.feedback.domain.models import ProductFeedback
 from app.modules.knowledge.domain.models import Knowledge
 from app.modules.modelhub.domain.models import ProviderModel
 from app.modules.plugin.domain.models import Plugin
@@ -171,12 +170,6 @@ class DiagnosticsService:
                 Run.workspace_id == self.ctx.workspace_id,
                 Run.status == "failed",
                 Run.created_at >= since,
-            ),
-            open_feedback=await self._count(
-                ProductFeedback,
-                ProductFeedback.tenant_id == self.ctx.tenant_id,
-                ProductFeedback.workspace_id == self.ctx.workspace_id,
-                ProductFeedback.status.in_(("open", "in_progress")),
             ),
         )
 

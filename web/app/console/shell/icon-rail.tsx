@@ -6,7 +6,6 @@ import {
   IconChat,
   IconDocs,
   IconExecute,
-  IconFeedback,
   IconGovern,
   IconLogo,
   IconMoon,
@@ -110,15 +109,6 @@ export function IconRail() {
 
       <div className="grow" />
 
-      <button
-        type="button"
-        className="rail-btn util"
-        title={t('console.shell.feedback')}
-        aria-label={t('console.shell.feedback')}
-        onClick={() => navigate('/feedback')}
-      >
-        <IconFeedback />
-      </button>
       <a
         href="https://github.com/soit-ai/soit"
         target="_blank"

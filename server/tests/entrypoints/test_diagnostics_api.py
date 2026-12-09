@@ -10,7 +10,6 @@ from app.kernel.runtime.db.models.runs import Run
 from app.main import app
 from app.middleware.auth import get_current_context
 from app.modules.agent.domain.models import Agent
-from app.modules.feedback.domain.models import ProductFeedback
 from app.modules.workflow.domain.models import Workflow
 
 
@@ -74,17 +73,6 @@ async def _seed_diagnostics_data(async_db) -> None:
                 subject_id="wf_diag",
                 **scope,
             ),
-            ProductFeedback(
-                id="fbk_diag",
-                title="Diagnostic feedback",
-                description="Open product feedback",
-                category="bug",
-                priority="high",
-                status="open",
-                created_by="test-user",
-                updated_by="test-user",
-                **scope,
-            ),
             Agent(
                 id="agt_diag_outside",
                 tenant_id="test-tenant",
@@ -114,7 +102,7 @@ async def test_owner_gets_real_time_dependency_process_and_workspace_snapshot(as
     assert payload["workspace"]["workflows"] == 1
     assert payload["workspace"]["active_runs"] == 1
     assert payload["workspace"]["failed_runs_24h"] == 1
-    assert payload["workspace"]["open_feedback"] == 1
+    assert "open_feedback" not in payload["workspace"]
     assert payload["process"]["uptime_seconds"] >= 0
     assert payload["process"]["rss_bytes"] > 0
     assert payload["version"]

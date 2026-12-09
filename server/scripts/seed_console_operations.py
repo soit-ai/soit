@@ -30,7 +30,6 @@ from app.kernel.runtime.db.models.tasks import Task, TaskCheckpoint, TaskEvent
 from app.kernel.security.policy_bundle import policy_bundle_id
 from app.modules.agent.domain.models import AgentPublish, AgentVersion
 from app.modules.evaluation.domain.models import RegressionReport
-from app.modules.feedback.domain.models import ProductFeedback
 from app.modules.identity.domain.models import (
     PinnedObject,
     ResourceGrant,
@@ -79,7 +78,6 @@ RESET_MODELS: tuple[type[Any], ...] = (
     SavedView,
     ResourceGrant,
     PolicyRevision,
-    ProductFeedback,
     RegressionReport,
     RunArtifact,
     Secret,
@@ -405,7 +403,7 @@ async def _seed_approval_history(db: AsyncSession, ctx: RequestContext, run_ids:
 
 
 # --------------------------------------------------------------------------- #
-# notifications, shortcuts, grants, feedback -- per-user surfaces
+# notifications, shortcuts, grants -- per-user surfaces
 # --------------------------------------------------------------------------- #
 
 #: (type, severity, status, title, source module, route, minutes ago)
@@ -557,45 +555,6 @@ async def _seed_grants(db: AsyncSession, ctx: RequestContext) -> None:
                 "user_id": user.id,
                 "actions": actions,
                 "created_by": ctx.user_id,
-            },
-        )
-    await db.commit()
-
-
-#: (title, category, priority, status, resolution note)
-FEEDBACK: list[tuple[str, str, str, str, str | None]] = [
-    ("Run detail should link the approval that paused it", "feature", "medium", "open", None),
-    ("Knowledge upload silently fails without an index", "bug", "high", "in_progress", None),
-    ("Traces list is slow past 5k spans", "performance", "medium", "resolved", "Paged the span query."),
-    ("Approvals rail hides the tool parameters", "usability", "low", "closed", "Parameters now render in the rail."),
-    ("Export the audit log as CSV", "other", "critical", "open", None),
-]
-
-
-async def _seed_feedback(db: AsyncSession, ctx: RequestContext) -> None:
-    now = utc_now()
-    for index, (title, category, priority, status, note) in enumerate(FEEDBACK):
-        created = now - timedelta(days=index * 3 + 1)
-        resolved = status in {"resolved", "closed"}
-        await _upsert(
-            db,
-            ProductFeedback,
-            _sid("fb", ctx, f"{ctx.user_id}:{title}"),
-            {
-                "tenant_id": ctx.tenant_id,
-                "workspace_id": ctx.workspace_id,
-                "title": title,
-                "description": f"{title}. Seen while reviewing the console.",
-                "category": category,
-                "priority": priority,
-                "status": status,
-                "context_json": _meta(page="/"),
-                "created_by": ctx.user_id,
-                "updated_by": ctx.user_id,
-                "resolved_by": ctx.user_id if resolved else None,
-                "resolution_note": note,
-                "resolved_at": created + timedelta(days=1) if resolved else None,
-                "created_at": created,
             },
         )
     await db.commit()
@@ -1223,7 +1182,6 @@ async def seed_operations(
     await _seed_notifications(db, ctx)
     await _seed_shortcuts(db, ctx)
     await _seed_grants(db, ctx)
-    await _seed_feedback(db, ctx)
     await _seed_policy_history(db, ctx)
     await _seed_knowledge_activity(db, ctx)
     await _seed_agent_releases(db, ctx)
@@ -1241,7 +1199,6 @@ async def seed_operations(
         "pins": len(PINS),
         "saved_views": len(SAVED_VIEWS),
         "grants": len(GRANTS),
-        "feedback": len(FEEDBACK),
         "policy_revisions": len(POLICY_REVISIONS),
         "draft_reviews": len(DRAFT_REVIEWS),
         "dead_letter_events": len(FAILED_EVENTS),
