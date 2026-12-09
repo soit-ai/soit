@@ -331,8 +331,8 @@ export function NotificationsPane() {
             <small>{t('console.settings.notificationsPane.budgetHint')}</small>
           </label>
           <div className="checks">
-            {/* Budget thresholds and low credit share the "alert"
-                category; they reach owners and admins. */}
+            {/* Budget thresholds are the "alert" category; they reach
+                owners and admins. */}
             <label>
               <input
                 type="checkbox"

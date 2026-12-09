@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from app.api.v1.billing.dependencies import get_credit_service
+from app.api.v1.billing.dependencies import get_budget_service
 from app.kernel.commons.errors import RateLimitExceededError
 from app.main import app
 from app.middleware.openai_errors import openai_error_body, openai_error_type
 
 
 class _Throttled:
-    async def get_balance(self):
+    async def list_budgets(self):
         raise RateLimitExceededError(
             "Rate limit exceeded: 10 requests per 60 seconds",
             {"limit": 10, "window_seconds": 60, "retry_after": 42},
@@ -20,11 +20,11 @@ class _Throttled:
 
 @pytest.mark.asyncio
 async def test_a_rate_limit_answers_429_with_retry_after(async_client) -> None:
-    app.dependency_overrides[get_credit_service] = lambda: _Throttled()
+    app.dependency_overrides[get_budget_service] = lambda: _Throttled()
     try:
-        response = await async_client.get("/api/v1/billing/credits/balance")
+        response = await async_client.get("/api/v1/billing/budgets")
     finally:
-        app.dependency_overrides.pop(get_credit_service, None)
+        app.dependency_overrides.pop(get_budget_service, None)
 
     assert response.status_code == 429
     assert response.headers["retry-after"] == "42"

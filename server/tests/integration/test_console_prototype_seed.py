@@ -14,7 +14,7 @@ from app.modules.agent.domain.models import Agent
 
 # Imported for their side effect: the test database is built from the models
 # that have been registered, so a table nobody imports is never created.
-from app.modules.billing.domain.models import CreditLedgerEntry  # noqa: F401
+from app.modules.billing.domain.models import Budget  # noqa: F401
 from app.modules.identity.domain.models import ApiKey, User
 from app.modules.knowledge.domain.models import (  # noqa: F401
     Knowledge,

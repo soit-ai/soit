@@ -29,7 +29,7 @@ the runtime/event helpers instead of writing directly to dispatch infrastructure
 The outbox carries only facts whose consumer needs exactly-once delivery:
 
 - `run.created` and the terminal `run.status.updated` (failure notifications, trace metrics);
-- `cost.recorded` (credit deduction);
+- `cost.recorded` (daily usage aggregates and budget thresholds);
 - `task.retried` (the re-drive of a retried task; when no driver is registered for
   the task type, the handler returns the task to the terminal status the retry left
   and records `task.retry_refused` rather than failing it);

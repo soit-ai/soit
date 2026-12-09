@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from app.api.openai.dependencies import get_model_catalog
-from app.api.v1.billing.dependencies import get_credit_service
+from app.api.v1.billing.dependencies import get_budget_service
 from app.kernel.commons.errors import KernelError
 from app.main import app
 from app.middleware.error_handler import ERROR_CODE_TO_STATUS
@@ -62,7 +62,7 @@ async def test_an_unmapped_code_answers_without_its_message_outside_development(
 
     with caplog.at_level(logging.ERROR, logger="app.main"):
         response = await _get(
-            async_client, "/api/v1/billing/credits/balance", get_credit_service, _vault_write_failure()
+            async_client, "/api/v1/billing/budgets", get_budget_service, _vault_write_failure()
         )
 
     assert response.status_code == 500
@@ -93,8 +93,8 @@ async def test_a_code_with_a_status_keeps_its_message(async_client, monkeypatch)
 
     response = await _get(
         async_client,
-        "/api/v1/billing/credits/balance",
-        get_credit_service,
+        "/api/v1/billing/budgets",
+        get_budget_service,
         KernelError("CRAWLER_FETCH_FAILED", "Fetch source URI failed with status 404"),
     )
 
@@ -107,7 +107,7 @@ async def test_development_answers_with_the_message(async_client, monkeypatch) -
     monkeypatch.setenv("ENVIRONMENT", "development")
 
     response = await _get(
-        async_client, "/api/v1/billing/credits/balance", get_credit_service, _vault_write_failure()
+        async_client, "/api/v1/billing/budgets", get_budget_service, _vault_write_failure()
     )
 
     assert response.status_code == 500

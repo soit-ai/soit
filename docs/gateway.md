@@ -281,7 +281,7 @@ assigns one and returns it in the `Idempotency-Key` response header.
 
 **Pricing.** A tool that bills (a search API, a scraper, a paid data source)
 declares what one call costs in its ToolSpec policy, and every successful
-call is charged it, against budgets and credits, like a model call:
+call is charged it, against budgets, like a model call:
 
 ```json
 "policy": {"audit_level": "basic", "pricing": {"currency": "USD", "call": "0.002"}}
@@ -463,13 +463,13 @@ report usage only at the end of a stream, so a stream that ends without it
 (the client left, the stream failed part way, or the backend never sends
 usage) is charged an estimate from the prompt and from the text the model
 generated. The estimate is flagged `usage_estimated` on the step and in the
-cost row's pricing snapshot, and it counts toward credits, budgets and the
+cost row's pricing snapshot, and it counts toward budgets and the
 key's daily token quota like any other call. It is close for text and a lower
 bound for large images and for reasoning a model does not stream. The `usage`
 a response reports is always the provider's own count; only the ledger
 carries the estimate. An image call that times out after the provider was
 asked is charged the images it asked for, also flagged `usage_estimated`. It
-counts toward credits and budgets like any image call and, carrying no
+counts toward budgets like any image call and, carrying no
 tokens, not toward the token quota; see
 [the ledger](ledger.md#charges-soit-estimates).
 
@@ -493,7 +493,7 @@ is already sent.
 | ------ | ------ | ------------- |
 | 400 | `invalid_request_error` | a malformed request, `n` above 1, an image size out of range, an image parameter SOIT does not send |
 | 401 | `authentication_error` | a missing, revoked or expired key |
-| 402 | `insufficient_quota` | a hard-stop budget is spent (`budget_exhausted`), or credit is exhausted |
+| 402 | `insufficient_quota` | a hard-stop budget is spent (`budget_exhausted`) |
 | 403 | `permission_error` | the key's scope, model list or address list does not allow the call, or the workspace refuses calls with no price (`pricing_not_configured`) |
 | 404 | `invalid_request_error` | the model is not configured in the workspace |
 | 409 | `invalid_request_error` | the model or its provider is disabled, or the provider has no credential or governed base URL |

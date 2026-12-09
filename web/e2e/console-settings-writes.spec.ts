@@ -865,11 +865,11 @@ test('team channels receive the alerts they subscribe to and are managed by admi
 
   await page.goto('/settings/notifications', { waitUntil: 'domcontentloaded' })
   const row = page.locator('tr', { hasText: 'ops-alerts' })
-  await expect(row).toContainText('budgets & credit')
+  await expect(row).toContainText('budgets')
   await expect(row).toContainText('failed runs')
 
   // Alerts are on unless switched off, as the server treats a missing category.
-  const alerts = page.locator('.frow', { hasText: 'Budget and credit alerts' }).locator('input')
+  const alerts = page.locator('.frow', { hasText: 'Budget alerts' }).locator('input')
   await expect(alerts).toBeChecked()
   // Controlled by the stored preference, so the box follows the server, not the click.
   await alerts.click()
@@ -884,7 +884,7 @@ test('team channels receive the alerts they subscribe to and are managed by admi
   const create = modal(page).getByRole('button', { name: 'Create', exact: true })
   await modal(page).locator('.mrow', { hasText: /^Name/ }).locator('input').fill('on-call')
   await modal(page).locator('.mrow', { hasText: /^Target/ }).locator('input').fill('https://hooks.acme.io/oncall')
-  await modal(page).getByLabel('budgets & credit').uncheck()
+  await modal(page).getByLabel('budgets', { exact: true }).uncheck()
   // A channel must receive something.
   await expect(create).toBeDisabled()
   await modal(page).getByLabel('failed runs').check()

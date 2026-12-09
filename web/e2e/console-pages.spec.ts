@@ -386,26 +386,29 @@ test('settings redirects to account and navigates sections via the subnav', asyn
     { user_id: 'u_1', email: 'zzpd106@gmail.com', name: 'Jude', role: 'owner', status: 'active' },
     { user_id: 'u_2', email: 'wei@acme.io', name: 'Wei', role: 'admin', status: 'active' },
   ])
-  await json(page, '**/api/v1/billing/credits/balance', {
-    balance: '3600.000000',
-    granted_total: '4212.400000',
-    deducted_total: '-612.400000',
-    entry_count: 2,
-    status: 'ok',
-    enforcement_enabled: false,
-    low_balance_threshold: '100.0',
-  })
-  // The ledger endpoint answers a bare list, not a paginated envelope.
-  await json(page, '**/api/v1/billing/credits/entries**', [
+  await json(page, '**/api/v1/billing/budgets/statuses', [
     {
-      id: 'ce_001',
-      tenant_id: 't1',
-      workspace_id: 'workspace-1',
-      kind: 'grant',
-      credits_delta: '4212.400000',
-      note: 'annual allocation',
-      created_by: 'u_1',
-      created_at: NOW,
+      budget: {
+        id: 'bud_001',
+        name: 'Workspace monthly',
+        scope_kind: 'workspace',
+        scope_id: null,
+        period: 'month',
+        amount: '1000.000000',
+        currency: 'USD',
+        thresholds: [80, 100],
+        hard_stop: true,
+        status: 'active',
+        created_by: 'u_1',
+        created_at: NOW,
+        updated_at: NOW,
+      },
+      period_start: NOW,
+      resets_at: NOW,
+      spent: '612.400000',
+      remaining: '387.600000',
+      percent: '61.24',
+      forecast: '900.000000',
     },
   ])
 
@@ -417,12 +420,14 @@ test('settings redirects to account and navigates sections via the subnav', asyn
   await expect(page).toHaveURL(/\/settings\/team/)
   await expect(page.getByText('wei@acme.io')).toBeVisible()
 
-  // Billing reads the credit ledger, the only billing object that exists.
+  // Billing reads the workspace's budgets; Community keeps no credit ledger.
   await page.locator('.subnav .sl', { hasText: 'Billing' }).click()
-  await expect(page.getByText('ce_001')).toBeVisible()
-  await expect(page.getByText('4,212.4 cr')).toBeVisible()
-  await expect(page.locator('.tile', { hasText: 'balance 3,600 cr' })).toContainText('612.4 cr')
-  await expect(page.getByText('annual allocation')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Workspace monthly' })).toBeVisible()
+  await expect(page.locator('.tile', { hasText: 'Workspace spend' })).toContainText('612.4 USD')
+  await expect(page.locator('.tile', { hasText: 'Workspace spend' })).toContainText(
+    'of 1,000 USD this month',
+  )
+  await expect(page.getByRole('cell', { name: '61%' })).toBeVisible()
 
   await page.locator('.subnav .sl', { hasText: 'About' }).click()
   await expect(page.getByText('github.com/soit-ai/soit')).toBeVisible()

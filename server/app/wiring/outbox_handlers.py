@@ -106,20 +106,6 @@ def register_outbox_handlers() -> None:
         handle_cost_recorded_usage,
     )
 
-    from app.modules.billing.events import CREDIT_BALANCE_LOW
-    from app.modules.billing.handlers.on_cost_recorded import (
-        handle_cost_recorded_credit,
-    )
-    from app.modules.notification.handlers.on_credit_balance_low import (
-        handle_credit_balance_low,
-    )
-
-    reg.register(
-        ObserveEventType.COST_RECORDED,
-        "billing.credit.deduction",
-        handle_cost_recorded_credit,
-    )
-
     from app.modules.billing.handlers.on_budget_thresholds import (
         CONSUMER_NAME as BUDGET_THRESHOLD_CONSUMER,
     )
@@ -131,11 +117,6 @@ def register_outbox_handlers() -> None:
         ObserveEventType.COST_RECORDED,
         BUDGET_THRESHOLD_CONSUMER,
         handle_cost_recorded_budget,
-    )
-    reg.register(
-        CREDIT_BALANCE_LOW,
-        "notification.credit.balance_low",
-        handle_credit_balance_low,
     )
 
     from app.modules.billing.events import BUDGET_THRESHOLD_REACHED

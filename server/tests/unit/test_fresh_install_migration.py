@@ -89,6 +89,7 @@ DROP_TENANT_PLAN_PATH = VERSIONS_ROOT / "20261126110000_drop_tenant_plan.py"
 TENANT_MEMBER_ROLE_PATH = VERSIONS_ROOT / "20261126120000_tenant_member_role.py"
 DROP_MEMORIES_PATH = VERSIONS_ROOT / "20261209100000_drop_memories.py"
 DROP_PRODUCT_FEEDBACK_PATH = VERSIONS_ROOT / "20261209110000_drop_product_feedback.py"
+DROP_CREDIT_LEDGER_PATH = VERSIONS_ROOT / "20261209120000_drop_credit_ledger.py"
 SNAPSHOT_PATH = SERVER_ROOT / "alembic" / "schema" / "20260718140000.json"
 N1_SOURCE_COMMIT = "5cbdec2946d22c98dd364fc535007e55dcfe1580"
 
@@ -174,6 +175,7 @@ def test_fresh_install_has_one_root_revision() -> None:
         TENANT_MEMBER_ROLE_PATH.name,
         DROP_MEMORIES_PATH.name,
         DROP_PRODUCT_FEEDBACK_PATH.name,
+        DROP_CREDIT_LEDGER_PATH.name,
     ]
 
     module = _load_baseline()

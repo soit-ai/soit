@@ -525,7 +525,7 @@ class Container:
         return RedisBudgetReservations()
 
     def get_spend_guard(self, ctx: RequestContext, trace_writer: TraceWriter | None):
-        """Credit balance and budgets, checked before every metered call.
+        """Budgets, checked before every metered call.
 
         None without a trace writer: the guards read the ledger on the call's
         own session, and a call with no session has nothing to read it on.
@@ -536,7 +536,6 @@ class Container:
             BudgetGuard,
             CompositeCreditGuard,
         )
-        from app.modules.billing.application.guard import CreditBalanceGuard
         from app.modules.identity.infra.safety_overrides import (
             workspace_unpriced_call_policy,
         )
@@ -549,7 +548,6 @@ class Container:
             return await workspace_unpriced_call_policy(db, ctx.tenant_id, ctx.workspace_id)
 
         return CompositeCreditGuard(
-            CreditBalanceGuard(db=db, ctx=ctx),
             BudgetGuard(
                 db,
                 ctx,

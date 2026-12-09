@@ -120,7 +120,7 @@ left out on its own:
 | Left out | What still works | What stops |
 | --- | --- | --- |
 | `knowledge-ingest-worker` | Everything else, including existing knowledge bases. | Newly uploaded documents stay queued and are never chunked or embedded, so they never become searchable. They are picked up when the worker starts. |
-| `outbox-dispatcher` | Runs execute and are recorded: chat, agent and workflow execution schedule their steps in-process, not through the outbox. | The outbox consumers: daily usage aggregates, budget thresholds and their alerts, credit deduction, notifications for failed runs and budgets, re-driving retried tasks, and the observe counters and trace metrics. Events stay pending in the outbox and are delivered once the dispatcher runs. |
+| `outbox-dispatcher` | Runs execute and are recorded: chat, agent and workflow execution schedule their steps in-process, not through the outbox. | The outbox consumers: daily usage aggregates, budget thresholds and their alerts, notifications for failed runs and budgets, re-driving retried tasks, and the observe counters and trace metrics. Events stay pending in the outbox and are delivered once the dispatcher runs. |
 | `scheduler` | Everything else. | Schedules never fire. A missed occurrence is skipped unless the schedule asks to catch up. |
 
 `OUTBOX_DISPATCHER_ENABLED` is fixed to `false` in the application file, so

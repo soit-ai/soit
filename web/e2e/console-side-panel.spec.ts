@@ -413,16 +413,7 @@ test('members are counted from the member list, with no invented seat cap', asyn
     { user_id: 'u1', email: 'a@x.io', role: 'Owner', status: 'active' },
     { user_id: 'u2', email: 'b@x.io', role: 'Admin', status: 'active' },
   ])
-  await json(page, '**/api/v1/billing/credits/balance', {
-    balance: '3600.000000',
-    granted_total: '4212.400000',
-    deducted_total: '-612.400000',
-    entry_count: 2,
-    status: 'ok',
-    enforcement_enabled: false,
-    low_balance_threshold: '100.0',
-  })
-  await json(page, '**/api/v1/billing/credits/entries**', [])
+  await json(page, '**/api/v1/billing/budgets/statuses', [])
 
   await page.goto('/settings/billing', { waitUntil: 'domcontentloaded' })
 

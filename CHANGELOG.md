@@ -298,6 +298,15 @@ record for operators.
 
 ### Removed
 
+- Workspace credits: the credit balance, ledger and grants
+  (`/api/v1/billing/credits/*`), the deduction priced from recorded costs,
+  the low-balance alert, the `credit_rates_json`,
+  `credit_enforcement_enabled` and `credit_low_balance_threshold` settings,
+  and the `credit_ledger_entries` table (migration `20261209120000`).
+  Prepaid credit is a hosted-service concern; Community governs spend with
+  budgets, in the currency costs are recorded in. Settings › Billing now
+  shows the workspace's budgets and what they have spent this period, and
+  budget alerts keep the `alert` notification category.
 - Agent memory. Nothing wrote a memory (only tests created one), so every
   recall an agent made came back empty. The memory module, the agent's
   recall step and the `memories` table (migration `20261209100000`) are

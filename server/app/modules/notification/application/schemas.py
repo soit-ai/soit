@@ -116,7 +116,7 @@ class WorkspaceEndpointCreate(NotificationEndpointCreate):
     categories: list[Literal["alert", "task", "security", "system"]] = Field(
         default_factory=lambda: ["alert"],
         min_length=1,
-        description="alert: budgets and credit; task: failed runs",
+        description="alert: budgets; task: failed runs",
     )
 
 

@@ -48,7 +48,6 @@ from app.kernel.runtime.db.models.runs import (
 from app.kernel.runtime.db.models.tasks import Task
 from app.kernel.runtime.db.models.threads import Thread, ThreadMessage
 from app.modules.agent.domain.models import Agent, AgentBinding, AgentVersion
-from app.modules.billing.domain.models import CreditLedgerEntry
 from app.modules.identity.domain.models import (
     ApiKey,
     TenantMembership,
@@ -175,7 +174,6 @@ async def _reset(db: AsyncSession, ctx: RequestContext) -> None:
     suffix = f"_{ID_INFIX}_"
     ordered = (
         ThreadMessage,
-        CreditLedgerEntry,
         RunCostEntry,
         RunStepToolCall,
         RunStep,
@@ -1680,7 +1678,7 @@ async def _seed_costs(db: AsyncSession, ctx: RequestContext, run_ids: list[str])
 
 
 # --------------------------------------------------------------------------- #
-# workspace people, keys, credits and egress -- settings.html, policies.html
+# workspace people, keys and egress -- settings.html, policies.html
 # --------------------------------------------------------------------------- #
 
 #: The owner already exists from ``_ensure_context``; these are the rest of the
@@ -1786,56 +1784,6 @@ async def _seed_api_keys(db: AsyncSession, ctx: RequestContext) -> list[str]:
     return ids
 
 
-async def _seed_credits(db: AsyncSession, ctx: RequestContext, cost_entry_ids: list[str]) -> None:
-    """A grant and a month of consumption, matching the billing tiles.
-
-    The schema refuses a deduction that names no cost entry, so the spend line
-    points at a real one rather than floating free.
-    """
-    now = utc_now()
-    rows = [
-        (
-            "grant",
-            "grant",
-            Decimal("4212.40"),
-            Decimal("4212.40"),
-            "annual allocation",
-            None,
-        )
-    ]
-    if cost_entry_ids:
-        rows.append(
-            (
-                "spend",
-                "deduction",
-                Decimal("-612.40"),
-                Decimal("612.40"),
-                "model spend this month",
-                cost_entry_ids[0],
-            )
-        )
-    for key, kind, delta, amount, note, cost_entry_id in rows:
-        await _upsert(
-            db,
-            CreditLedgerEntry,
-            _sid("cle", ctx, key),
-            {
-                "tenant_id": ctx.tenant_id,
-                "workspace_id": ctx.workspace_id,
-                "kind": kind,
-                "credits_delta": delta,
-                "cost_entry_id": cost_entry_id,
-                "currency": "USD",
-                "amount": amount,
-                "conversion_snapshot_json": _meta(),
-                "note": note,
-                "created_by": ctx.user_id,
-                "created_at": now - timedelta(days=1),
-            },
-        )
-    await db.commit()
-
-
 async def _seed_egress(db: AsyncSession, ctx: RequestContext) -> None:
     """Egress rules live on the workspace row, which the Policies page reads."""
     workspace = await db.get(Workspace, ctx.workspace_id)
@@ -1893,10 +1841,9 @@ async def seed_console_prototype(
     task_ids = await _seed_tasks(db, ctx, agent_by_key, args.tasks)
     approval_ids = await _seed_approvals(db, ctx, agent_by_key)
     await _seed_audits(db, ctx, run_ids)
-    cost_entry_ids = await _seed_costs(db, ctx, run_ids)
+    await _seed_costs(db, ctx, run_ids)
     await _seed_team(db, ctx)
     await _seed_api_keys(db, ctx)
-    await _seed_credits(db, ctx, cost_entry_ids)
     await _seed_egress(db, ctx)
 
     # Imported here: the operations module reads this one's specs and helpers.

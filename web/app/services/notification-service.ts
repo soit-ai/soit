@@ -69,7 +69,7 @@ export interface NotificationEndpoint {
   updated_at: string
 }
 
-/** What a team channel can subscribe to: `alert` is budgets and credit, `task` failed runs. */
+/** What a team channel can subscribe to: `alert` is budgets, `task` failed runs. */
 export type WorkspaceAlertCategory = 'alert' | 'task' | 'security' | 'system'
 
 export interface NotificationEndpointCreate {

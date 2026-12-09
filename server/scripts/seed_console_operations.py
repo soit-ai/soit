@@ -415,7 +415,7 @@ NOTIFICATIONS: list[tuple[str, str, str, str, str, str, int]] = [
     ("alert", "warning", "read", "runbooks index is still building after 6h", "knowledge", "/build/knowledge", 240),
     ("custom", "info", "read", "support-triage v13 submitted for review", "agent", "/build/agents", 600),
     ("system", "info", "read", "Workspace egress policy updated to revision 4", "security", "/govern/policies", 1500),
-    ("message", "success", "archived", "Credits topped up: 4,212.4 granted", "billing", "/settings/billing", 4000),
+    ("message", "success", "archived", "Monthly budget reached 80% of its limit", "billing", "/settings/billing", 4000),
 ]
 
 #: (name, kind, display target, secret key, status)

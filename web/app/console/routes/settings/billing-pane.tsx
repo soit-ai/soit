@@ -1,22 +1,17 @@
+import { Link } from 'react-router'
 import { StatTile, StatusChip } from '../../components'
-import { relativeTime } from '../../adapters/palette'
 import { useDiagnosticsQuery, useMembersQuery, useSettingsIdentity } from './shared'
 import { useQuery } from '@/hooks/use-query'
 import { useTranslation } from '@/i18n'
 import type { TFunction } from '@/i18n/types'
-import { getCreditBalance, listCreditEntries } from '@/services/billing-service'
+import { listBudgetStatuses, type BudgetStatus } from '@/services/billing-service'
 import type { EditionDiagnostic } from '@/services/diagnostics-service'
 
-/**
- * Credits arrive as fixed-point decimal strings ("612.400000"). `magnitude`
- * drops the sign, for totals the label already says are consumption.
- */
-function formatCredits(value: string, magnitude = false): string {
+/** Budget amounts arrive as fixed-point decimal strings ("612.400000"). */
+function formatAmount(value: string, currency: string): string {
   const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return value
-  return (magnitude ? Math.abs(parsed) : parsed).toLocaleString('en-US', {
-    maximumFractionDigits: 2,
-  })
+  if (!Number.isFinite(parsed)) return `${value} ${currency}`
+  return `${parsed.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${currency}`
 }
 
 function capitalize(value: string): string {
@@ -45,9 +40,9 @@ function seatsLine(edition: EditionDiagnostic | undefined, t: TFunction): string
 
 /**
  * Edition and seats read the licence the runtime reports and the member
- * list; the credits ledger is the only billing surface and backs the spend
- * tile and the entries table. Invoicing belongs to SOIT Cloud, so Community
- * has none.
+ * list; spend reads the workspace's budgets, which govern it in the currency
+ * costs are recorded in. Invoicing and prepaid credit belong to SOIT Cloud,
+ * so Community has neither.
  */
 export function BillingPane() {
   const { t } = useTranslation()
@@ -56,22 +51,17 @@ export function BillingPane() {
   // Read from the cache only: the About pane is the one that fetches it.
   const diagnostics = useDiagnosticsQuery(false).data
 
-  // Credits are the only billing object the platform stores; the seat count
-  // reuses the member list rather than inventing a licence record.
-  const balanceQuery = useQuery({
-    queryKey: ['console', 'settings', 'credit-balance'],
-    queryFn: () => getCreditBalance(),
-    options: { retry: false, refetchOnWindowFocus: false },
-  })
-  const entriesQuery = useQuery({
-    queryKey: ['console', 'settings', 'credit-entries'],
-    queryFn: () => listCreditEntries({ limit: 20 }),
+  const budgetsQuery = useQuery({
+    queryKey: ['console', 'settings', 'budget-statuses'],
+    queryFn: () => listBudgetStatuses({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
 
   const members = membersQuery.data || []
-
-  const creditEntries = entriesQuery.data || []
+  const budgets: BudgetStatus[] = budgetsQuery.data || []
+  const workspaceBudget = budgets.find(
+    (status) => status.budget.scope_kind === 'workspace' && status.budget.status === 'active',
+  )
 
   return (
     <>
@@ -91,61 +81,81 @@ export function BillingPane() {
         <StatTile
           label={t('console.settings.billingPane.spend')}
           value={
-            balanceQuery.data
-              ? `${formatCredits(balanceQuery.data.deducted_total, true)} cr`
+            workspaceBudget
+              ? formatAmount(workspaceBudget.spent, workspaceBudget.budget.currency)
               : '—'
           }
-          na={!balanceQuery.data}
+          na={!workspaceBudget}
           sub={
             <span className="mono dimmer">
-              {balanceQuery.data
-                ? `balance ${formatCredits(balanceQuery.data.balance)} cr`
-                : t('console.common.loading')}
+              {workspaceBudget
+                ? t(
+                    workspaceBudget.budget.period === 'day'
+                      ? 'console.settings.billingPane.spendOfDay'
+                      : 'console.settings.billingPane.spendOfMonth',
+                    {
+                      amount: formatAmount(
+                        workspaceBudget.budget.amount,
+                        workspaceBudget.budget.currency,
+                      ),
+                    },
+                  )
+                : budgetsQuery.isPending
+                  ? t('console.common.loading')
+                  : t('console.settings.billingPane.spendNoBudget')}
             </span>
           }
         />
       </div>
       <div className="panel">
         <div className="panel-head">
-          <h2>{t('console.settings.billingPane.invoices')}</h2>
-          <span className="hint">{t('console.settings.billingPane.invoicesHint')}</span>
+          <h2>{t('console.settings.billingPane.budgets')}</h2>
+          <span className="hint">
+            <Link to="/govern/budgets">{t('console.settings.billingPane.budgetsHint')}</Link>
+          </span>
         </div>
         <table>
           <thead>
             <tr>
-              <th>{t('console.settings.billingPane.columns.invoice')}</th>
-              <th>{t('console.settings.billingPane.columns.period')}</th>
-              <th className="num">{t('console.settings.billingPane.columns.amount')}</th>
+              <th>{t('console.settings.billingPane.columns.name')}</th>
+              <th>{t('console.settings.billingPane.columns.scope')}</th>
+              <th className="num">{t('console.settings.billingPane.columns.spent')}</th>
+              <th className="num">{t('console.settings.billingPane.columns.percent')}</th>
               <th>{t('console.settings.billingPane.columns.status')}</th>
-              <th className="num" />
             </tr>
           </thead>
           <tbody>
-            {creditEntries.length === 0 ? (
+            {budgets.length === 0 ? (
               <tr>
                 <td colSpan={5}>
                   <div className="empty-note">
-                    {entriesQuery.isPending
+                    {budgetsQuery.isPending
                       ? t('console.common.loading')
-                      : entriesQuery.isError
+                      : budgetsQuery.isError
                         ? t('console.common.loadError')
                         : t('console.common.empty')}
                   </div>
                 </td>
               </tr>
             ) : (
-              creditEntries.map((entry) => (
-                <tr key={entry.id}>
-                  <td className="mono">{entry.id}</td>
-                  <td className="dim">{entry.note || entry.cost_entry_id || entry.kind}</td>
-                  <td className="num dim">{formatCredits(entry.credits_delta)} cr</td>
+              budgets.map((status) => (
+                <tr key={status.budget.id}>
+                  <td>{status.budget.name}</td>
+                  <td className="dim mono">
+                    {status.budget.scope_id
+                      ? `${status.budget.scope_kind}:${status.budget.scope_id}`
+                      : status.budget.scope_kind}
+                  </td>
+                  <td className="num dim">
+                    {formatAmount(status.spent, status.budget.currency)}
+                  </td>
+                  <td className="num dim">{Math.round(Number(status.percent) || 0)}%</td>
                   <td>
                     <StatusChip
-                      status={entry.kind === 'grant' ? 'pass' : 'info'}
-                      label={entry.kind.toUpperCase()}
+                      status={status.budget.status === 'active' ? 'pass' : 'info'}
+                      label={status.budget.status.toUpperCase()}
                     />
                   </td>
-                  <td className="num dimmer">{relativeTime(entry.created_at)}</td>
                 </tr>
               ))
             )}

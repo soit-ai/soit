@@ -207,7 +207,7 @@ latency, request/embedding/rerank/vector counts, bytes), so aggregations sum
 dedicated columns only and never derive usage from `billing_basis`/`billed_quantity`.
 Token evidence and its monetary calculation MUST NOT be duplicated into separate
 usage and charge rows, and latency is a column on the invocation row rather than
-a separate observation row. Downstream valuation (credit deduction, billing
+a separate observation row. Downstream valuation (budget thresholds, billing
 exports) must reference `cost_entry_id` from the `COST_RECORDED` event instead of
 re-recording measurements.
 
@@ -228,46 +228,11 @@ work back (a response worker that lost its lease or is draining) keeps them.
 A stream dropped without being closed is finalized by asyncio from a task of
 its own and records nothing, so consumers close the streams they stop reading.
 
-### credit_ledger_entries (billing module)
-- `id` PK
-- `tenant_id`, `workspace_id`
-- `kind` (`grant`/`deduction`/`adjustment`)
-- `credits_delta` signed; workspace balance is `SUM(credits_delta)`
-- `cost_entry_id` nullable, UNIQUE; required for deductions
-- `run_id` nullable
-- `currency`, `amount` source valuation for deductions
-- `conversion_snapshot_json` immutable rate and calculation evidence
-- `note`, `created_by`, `created_at`
-- CHECK deduction deltas are negative and grant deltas positive
-- CHECK deductions reference a cost entry
-
-Credits are derived valuation. The `billing.credit.deduction` outbox consumer
-prices `COST_RECORDED` events using `credit_rates_json` (credits per currency
-unit) and books at most one deduction per cost entry: the consumer checkpoint
-dedupes per event and the unique `cost_entry_id` blocks double-booking even for
-unexpected duplicate events. Usage measurements are never copied into the
-ledger. Unpriced events book nothing; priced events in a currency with no
-configured rate book a zero-credit `adjustment` carrying the amount and a
-`no_rate_configured_for_currency` snapshot so they stay auditable and can be
-repriced later.
-
-Enforcement is opt-in via `credit_enforcement_enabled`: the composition root
-injects a `CreditBalanceGuard` (implementing the kernel `CreditGuard` contract)
-into the LLM policy gateway, which checks the balance before every metered
-chat/embed/rerank invocation - below `credit_low_balance_threshold` it logs a
-low-balance warning, and at zero or below it raises `CREDIT_EXHAUSTED`
-(HTTP 402) before the upstream call. The balance API reports the same state as
-`status`: `ok`, `low`, or `exhausted`.
-
-Every writer of one workspace ledger holds the transaction-scoped advisory lock
-`credit_ledger:{tenant_id}:{workspace_id}` (`kernel/runtime/common/advisory_lock.py`,
-a no-op outside PostgreSQL). Deductions read the balance, insert the row and
-decide the low/exhausted alert under that lock, and grants take it too, so
-concurrent dispatchers book serially and each threshold crossing publishes one
-`CREDIT_BALANCE_LOW` event. Enforcement is a soft limit: the guard reads the
-booked balance, and deductions arrive through the outbox after the call, so a
-workspace can overspend by the calls in flight plus the dispatcher lag before
-the guard starts refusing.
+Community keeps no credit ledger: workspace credits (prepaid balances, grants
+and deductions) belong to a hosted control plane. Spend is governed by
+budgets, in the currency costs are recorded in: the budget guard implements
+the kernel `CreditGuard` contract that the policy gateways consult before
+every metered call.
 
 ---
 
