@@ -3,9 +3,46 @@
 RequestContext and identity/scope primitives.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 from typing import Any, ClassVar
+
+from app.kernel.commons.errors import ValidationError
+
+FUNCTION_REF_PREFIX = "function:"
+"""Prefix of the entries in a credential's tool list that name client functions.
+
+A gateway caller declares functions of its own (a shell, a file editor) for
+the model to call; the caller runs them, not SOIT. A credential whose tool
+list holds any ``function:<name>`` entry may declare only those functions.
+"""
+
+MAX_CORRELATION_ID_LENGTH = 128
+"""Longest session or end-user id a caller may attach to its calls."""
+
+
+_CORRELATION_ID = re.compile(r"^[\x21-\x7e]+$")
+
+
+def correlation_id(value: str | None, *, field: str) -> str | None:
+    """A caller-named session or end-user id, or None when none was given.
+
+    Printable ASCII without spaces, at most 128 characters: it is stored and
+    shown as given, so it must not be able to carry a second line or a
+    payload.
+    """
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    if len(value) > MAX_CORRELATION_ID_LENGTH or not _CORRELATION_ID.match(value):
+        raise ValidationError(
+            f"{field} must be 1 to {MAX_CORRELATION_ID_LENGTH} printable ASCII characters without spaces",
+            {"param": field},
+        )
+    return value
 
 
 @dataclass(frozen=True)
@@ -96,6 +133,23 @@ class RequestContext:
     principal_kind: str | None = None
     """`service_principal` when a key issued to one authenticated the call."""
 
+    session_id: str | None = None
+    """The caller's own session this call belongs to, when it names one.
+
+    An external agent makes many gateway and MCP calls for one task; each is
+    its own run, and the session id the caller attaches to every one is what
+    ties them back together. Chosen by the caller, so it groups and
+    attributes, and never authorizes.
+    """
+
+    end_user_id: str | None = None
+    """The person the credential is acting for, as the caller names them.
+
+    Set from the OpenAI ``user`` field, Anthropic ``metadata.user_id`` or the
+    ``X-SOIT-End-User`` header, and recorded on every run the call opens. The
+    credential remains what is authorized; this attributes its use.
+    """
+
     content_capture: str | None = None
     """What runs record of content: ``full`` or ``metadata_only``.
 
@@ -137,6 +191,22 @@ class RequestContext:
     def may_invoke_tool(self, tool_ref: str) -> bool:
         """Return whether the credential permits invoking this tool."""
         return self.allowed_tools is None or tool_ref in self.allowed_tools
+
+    def may_declare_function(self, name: str) -> bool:
+        """Return whether the credential permits declaring this client function.
+
+        Functions are restricted only by a tool list that names some with
+        ``function:``; a list of SOIT tool refs alone leaves them free, so
+        keys made before functions could be listed keep working.
+        """
+        if self.allowed_tools is None:
+            return True
+        functions = {
+            entry[len(FUNCTION_REF_PREFIX) :]
+            for entry in self.allowed_tools
+            if entry.startswith(FUNCTION_REF_PREFIX)
+        }
+        return not functions or name in functions
 
     def has_scope(self, scope: str) -> bool:
         """Return whether the credential permits this scope."""

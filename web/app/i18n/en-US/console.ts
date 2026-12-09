@@ -289,7 +289,7 @@ const translation = {
         allowedModelsHint: 'One model: or vmodel: ref per line. Empty allows every model.',
         allowedTools: 'Allowed tools',
         allowedToolsHint:
-          'One tool ref per line. Empty allows every tool of the workspace, from the tools API, MCP and runs the key starts.',
+          'One tool ref per line. Empty allows every tool of the workspace, from the tools API, MCP and runs the key starts. Add function:<name> lines to limit the functions a gateway caller may offer the model.',
         content: 'Run content',
         contentHint: 'What the runs this key starts record.',
         contentWorkspace: 'follow the workspace',

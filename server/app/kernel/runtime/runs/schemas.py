@@ -34,6 +34,10 @@ class RunResponse(BaseModel):
     status: str
     source: str = "platform"
     api_key_id: str | None = None
+    session_id: str | None = None
+    """The caller's session the run belongs to, when the caller named one."""
+    end_user_id: str | None = None
+    """The person the calling credential acted for, when the caller named one."""
     input_summary: str | None
     output_summary: str | None
     started_at: datetime

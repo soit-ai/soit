@@ -11,12 +11,12 @@ defines five record types. Every exported record is wrapped in an envelope
 that names the contract version it was written in:
 
 ```json
-{"schema_version": "1.1", "record_type": "cost", "record": {"cost_entry_id": "ce_…", "amount": "0.0012", "currency": "USD", "created_at": "2026-09-27T10:30:15.123456Z", "…": "…"}}
+{"schema_version": "1.2", "record_type": "cost", "record": {"cost_entry_id": "ce_…", "amount": "0.0012", "currency": "USD", "created_at": "2026-09-27T10:30:15.123456Z", "…": "…"}}
 ```
 
 | `record_type` | Source | Key fields |
 | ------------- | ------ | ---------- |
-| `run` | `runs` | `run_id`, `mode`, `kind`, `status`, `source`, `api_key_id`, subject, timings, error |
+| `run` | `runs` | `run_id`, `mode`, `kind`, `status`, `source`, `api_key_id`, `session_id`, `end_user_id`, subject, timings, error |
 | `step` | `run_steps` | `step_record_id`, `run_id`, `step_type`, `status`, `metrics`, error |
 | `cost` | `run_cost_entries` | `cost_entry_id`, `amount`, `currency`, tokens, provider, model, tool |
 | `audit` | `audit_events` | `audit_id`, `event_type`, `operation`, `outcome`, actor, resource, `payload` |

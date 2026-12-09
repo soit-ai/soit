@@ -95,6 +95,16 @@ class Run(SQLModel, table=True):
     api_key_id: str | None = Field(default=None, index=True)
     """The API key that started the run, when one did."""
 
+    session_id: str | None = Field(default=None, index=True, max_length=128)
+    """The caller's session this run belongs to (``X-SOIT-Session-Id``).
+
+    Groups the separate runs one external agent's task opens: its gateway
+    model calls and its MCP tool calls.
+    """
+
+    end_user_id: str | None = Field(default=None, index=True, max_length=128)
+    """The person the calling credential acted for, as the caller named them."""
+
     input_summary: str | None = Field(default=None, max_length=8192, sa_column=Column(Text))
     """Input summary (bounded to 8KB)."""
 

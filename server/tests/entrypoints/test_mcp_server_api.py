@@ -129,6 +129,19 @@ async def test_a_call_is_a_governed_run(async_client, async_db) -> None:
     assert (run.mode, run.status) == ("tool", "succeeded")
 
 
+async def test_a_call_records_the_session_and_end_user_its_caller_names(async_client, async_db, ctx) -> None:
+    # The same X-SOIT-Session-Id a client sends to the model gateway ties its
+    # tool calls to its model calls.
+    _as(dataclasses.replace(ctx, session_id="sess-mcp", end_user_id="erin"))
+
+    response = await _rpc(
+        async_client, "tools/call", {"name": "function_random_int", "arguments": {"min": 1, "max": 1}}
+    )
+
+    run = await async_db.get(Run, response.json()["result"]["_meta"]["ai.soit/run_id"])
+    assert (run.session_id, run.end_user_id) == ("sess-mcp", "erin")
+
+
 async def test_arguments_the_tool_refuses_come_back_as_a_tool_error(async_client) -> None:
     response = await _rpc(async_client, "tools/call", {"name": "function_random_int", "arguments": {"min": 1}})
 

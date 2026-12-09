@@ -337,6 +337,8 @@ class TraceWriter:
             sandbox=self.sandbox if sandbox is None else sandbox,
             source=source or "platform",
             api_key_id=getattr(self.ctx, "api_key_id", None),
+            session_id=getattr(self.ctx, "session_id", None),
+            end_user_id=getattr(self.ctx, "end_user_id", None),
             input_summary=input_summary[:8192] if input_summary else None,
             started_at=utc_now(),
         )
@@ -355,6 +357,8 @@ class TraceWriter:
             "attempt_no": run.attempt_no,
             "source": run.source,
             "api_key_id": run.api_key_id,
+            "session_id": run.session_id,
+            "end_user_id": run.end_user_id,
         }
         envelope = DomainEventEnvelope(
             event_id=f"evt_run_created_{run.id}",

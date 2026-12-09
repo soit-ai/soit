@@ -14,6 +14,18 @@ record for operators.
 
 ### Added
 
+- Gateway callers can be held to the functions they may offer a model. An
+  API key's allowed tools may name client functions as `function:<name>`;
+  a key that names any may declare only those in `tools`, and a request
+  offering another is refused with `403` before a run opens. Keys whose list
+  holds only tool refs are unaffected.
+- Calls group into the caller's sessions and are attributed to the end users
+  they serve. `X-SOIT-Session-Id` on gateway, MCP and API calls is recorded
+  on every run they open as `session_id`, so one external agent's model and
+  tool calls list together (`GET /api/v1/runs?session_id=`).
+  `X-SOIT-End-User`, OpenAI's `user` and Anthropic's `metadata.user_id` are
+  recorded as `end_user_id`, also a filter. Both appear in run traces and in
+  the ledger contract, now 1.2. Migration `20261209130000` adds the columns.
 - `examples/agent-governance`, a scripted demo of governing an agent that
   runs elsewhere, such as Claude Code: a stand-in ticket system served over
   MCP, a key limited to its two tools, a credential only SOIT holds, a priced

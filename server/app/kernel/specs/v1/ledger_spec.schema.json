@@ -11,7 +11,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.1"
+      "const": "1.2"
     },
     "record_type": {
       "enum": [
@@ -231,6 +231,14 @@
         },
         "api_key_id": {
           "$ref": "#/$defs/optional_string"
+        },
+        "session_id": {
+          "$ref": "#/$defs/optional_string",
+          "description": "The caller's session the run belongs to (X-SOIT-Session-Id). Since 1.2."
+        },
+        "end_user_id": {
+          "$ref": "#/$defs/optional_string",
+          "description": "The person the calling credential acted for, as the caller named them. Since 1.2."
         },
         "input_summary": {
           "$ref": "#/$defs/optional_string"

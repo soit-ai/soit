@@ -32,6 +32,8 @@ from app.api.gateway_runs import (
     SUMMARY_LIMIT,
     GatewayStreamingResponse,
     StreamState,
+    acting_for,
+    check_declared_functions,
     close_abandoned,
     close_model_stream,
     close_run,
@@ -113,6 +115,8 @@ async def create_chat_completion(
     """Chat Completions, whole or streamed as ``chat.completion.chunk`` events."""
 
     received_at = time.perf_counter()
+    check_declared_functions(ctx, (tool.function.name for tool in payload.tools or []))
+    ctx = acting_for(ctx, payload.user)
     messages = to_chat_messages(payload.messages)
     max_tokens = payload.max_completion_tokens or payload.max_tokens
     container = get_container()
@@ -383,6 +387,7 @@ async def create_embeddings(
 ):
     """Embeddings in OpenAI's ``list`` of ``embedding`` objects."""
 
+    ctx = acting_for(ctx, payload.user)
     texts = [payload.input] if isinstance(payload.input, str) else payload.input
     container = get_container()
     trace_writer = TraceWriter(db, ctx, event_bus=container.get_event_bus())
@@ -543,6 +548,7 @@ async def create_image(
 ):
     """Image generation in OpenAI's ``created`` + ``data`` shape."""
 
+    ctx = acting_for(ctx, payload.user)
     _refuse_unsent_params(
         style=payload.style,
         moderation=payload.moderation,

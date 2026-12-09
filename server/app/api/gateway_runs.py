@@ -9,8 +9,10 @@ stream under the same cleanup guarantees; only the wire shapes differ.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from dataclasses import replace
 from typing import Any
 
 import anyio
@@ -18,7 +20,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.kernel.contracts.context import RequestContext
+from app.kernel.commons.errors import ForbiddenError, ValidationError
+from app.kernel.contracts.context import RequestContext, correlation_id
 from app.kernel.ports.llm.interface import ChatStreamChunk
 from app.kernel.runtime.runs.writer import TraceWriter
 
@@ -31,6 +34,38 @@ SUMMARY_LIMIT = 8192
 # shielded from the cancellation that ends the response, and covers closing
 # the model call (which writes the ledger) and the run.
 CLEANUP_TIMEOUT_SECONDS = 90.0
+
+
+def check_declared_functions(ctx: RequestContext, names: Iterable[str]) -> None:
+    """Refuse a request that offers the model a function the key may not offer.
+
+    The caller runs the functions it declares, so SOIT cannot stop a call
+    once the model has made it; what it can govern is which functions the
+    model is offered. A model only calls a function it was offered.
+    """
+    refused = sorted({name for name in names if not ctx.may_declare_function(name)})
+    if refused:
+        raise ForbiddenError(
+            "This API key may not offer these functions to the model",
+            {"param": "tools", "functions": refused},
+        )
+
+
+def acting_for(ctx: RequestContext, named: str | None) -> RequestContext:
+    """The context with the end user a request body names, if no header did.
+
+    OpenAI's ``user`` and Anthropic's ``metadata.user_id`` were accepted and
+    ignored before SOIT recorded them, so a value that is not a valid id is
+    kept as a digest rather than refused: calls from one end user still
+    group, and arbitrary text is not stored.
+    """
+    if ctx.end_user_id or not named or not named.strip():
+        return ctx
+    try:
+        end_user = correlation_id(named, field="user")
+    except ValidationError:
+        end_user = "sha256:" + hashlib.sha256(named.encode()).hexdigest()[:32]
+    return replace(ctx, end_user_id=end_user)
 
 
 def subject(ctx: RequestContext) -> tuple[str, str]:

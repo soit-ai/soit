@@ -42,6 +42,8 @@ from app.api.gateway_runs import (
     SUMMARY_LIMIT,
     GatewayStreamingResponse,
     StreamState,
+    acting_for,
+    check_declared_functions,
     close_abandoned,
     close_model_stream,
     close_run,
@@ -94,6 +96,8 @@ async def create_message(
     messages = to_chat_messages(payload.system, payload.messages)
     # Refuses what cannot be served before any run opens.
     kwargs = _chat_kwargs(payload)
+    check_declared_functions(ctx, (tool.name for tool in payload.tools or []))
+    ctx = acting_for(ctx, payload.metadata.user_id if payload.metadata else None)
     container = get_container()
     trace_writer = TraceWriter(db, ctx, event_bus=container.get_event_bus())
     llm_port = container.get_llm_port(ctx=ctx, trace_writer=trace_writer)

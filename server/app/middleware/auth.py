@@ -11,8 +11,12 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.context_resolver import ContextResolver
-from app.kernel.commons.errors import ForbiddenError, NotFoundError, UnauthorizedError
-from app.kernel.contracts.context import RequestContext
+from app.kernel.commons.errors import (
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from app.kernel.contracts.context import RequestContext, correlation_id
 from app.kernel.identity.auth import decode_jwt_token
 from app.kernel.observe.context import set_request_context
 
@@ -49,6 +53,16 @@ def get_context_resolver() -> ContextResolver:
     return _context_resolver
 
 
+SESSION_ID_HEADER = "X-SOIT-Session-Id"
+"""Names the caller's session, so its separate gateway and MCP calls group."""
+
+END_USER_HEADER = "X-SOIT-End-User"
+"""Names the person the credential acts for; attribution, never authority."""
+
+def correlation_header(request: Request, header: str) -> str | None:
+    return correlation_id(request.headers.get(header), field=header)
+
+
 async def get_current_context(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
@@ -68,6 +82,10 @@ async def get_current_context(
     Raises:
         HTTPException: If authentication fails.
     """
+    # Read before resolving: a malformed id is the caller's mistake (400),
+    # which the resolver's catch-all below would report as an outage.
+    session_id = correlation_header(request, SESSION_ID_HEADER)
+    end_user_id = correlation_header(request, END_USER_HEADER)
     try:
         resolver = get_context_resolver()
         context = await resolver.resolve_from_request(
@@ -83,6 +101,8 @@ async def get_current_context(
             # or the API key here would silently restore the caller's full role
             # and lose per-key limits.
             context = replace(context, request_id=request_id, trace_id=trace_id)
+        if session_id or end_user_id:
+            context = replace(context, session_id=session_id, end_user_id=end_user_id)
         set_request_context(
             request_id=request_id,
             trace_id=trace_id,

@@ -852,6 +852,8 @@ class RunService:
         user_id: str | None = None,
         source: str | None = None,
         api_key_id: str | None = None,
+        session_id: str | None = None,
+        end_user_id: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         has_tool_call: bool | None = None,
@@ -889,6 +891,10 @@ class RunService:
             clauses.append(Run.source == source)
         if api_key_id:
             clauses.append(Run.api_key_id == api_key_id)
+        if session_id:
+            clauses.append(Run.session_id == session_id)
+        if end_user_id:
+            clauses.append(Run.end_user_id == end_user_id)
         if started_after:
             clauses.append(Run.started_at >= started_after)
         if started_before:
@@ -918,6 +924,8 @@ class RunService:
         user_id: str | None = None,
         source: str | None = None,
         api_key_id: str | None = None,
+        session_id: str | None = None,
+        end_user_id: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         has_tool_call: bool | None = None,
@@ -937,6 +945,8 @@ class RunService:
             user_id=user_id,
             source=source,
             api_key_id=api_key_id,
+            session_id=session_id,
+            end_user_id=end_user_id,
             started_after=started_after,
             started_before=started_before,
             has_tool_call=has_tool_call,
@@ -962,6 +972,8 @@ class RunService:
         user_id: str | None = None,
         source: str | None = None,
         api_key_id: str | None = None,
+        session_id: str | None = None,
+        end_user_id: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         include_observe_summary: bool = False,
@@ -984,6 +996,8 @@ class RunService:
             user_id=user_id,
             source=source,
             api_key_id=api_key_id,
+            session_id=session_id,
+            end_user_id=end_user_id,
             started_after=started_after,
             started_before=started_before,
             has_tool_call=has_tool_call,

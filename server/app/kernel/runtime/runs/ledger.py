@@ -25,7 +25,7 @@ from app.kernel.runtime.db.models.events import EventOutbox
 from app.kernel.runtime.db.models.runs import Run, RunCostEntry, RunStep
 
 LEDGER_SPEC = "ledger_spec"
-LEDGER_SCHEMA_VERSION = "1.1"
+LEDGER_SCHEMA_VERSION = "1.2"
 RECORD_TYPES = ("run", "step", "cost", "audit", "event")
 
 
@@ -75,6 +75,8 @@ def run_record(run: Run) -> dict[str, Any]:
         "sandbox": bool(run.sandbox),
         "source": run.source,
         "api_key_id": run.api_key_id,
+        "session_id": run.session_id,
+        "end_user_id": run.end_user_id,
         "input_summary": run.input_summary,
         "output_summary": run.output_summary,
         "started_at": iso_utc(run.started_at),

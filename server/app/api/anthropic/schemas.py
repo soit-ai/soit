@@ -39,6 +39,11 @@ class ToolChoiceIn(_Lenient):
     disable_parallel_tool_use: bool | None = None
 
 
+class MetadataIn(_Lenient):
+    user_id: str | None = None
+    """The end user the call is made for, as the caller names them."""
+
+
 class MessagesRequest(_Lenient):
     model: str = Field(min_length=1)
     max_tokens: int = Field(ge=1)
@@ -50,6 +55,7 @@ class MessagesRequest(_Lenient):
     stream: bool = False
     tools: list[ToolIn] | None = None
     tool_choice: ToolChoiceIn | None = None
+    metadata: MetadataIn | None = None
 
 
 class CountTokensRequest(_Lenient):

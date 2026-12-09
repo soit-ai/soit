@@ -291,7 +291,7 @@ const translation = {
         allowedModelsHint: '每行一个 model: 或 vmodel: 引用。留空则允许所有模型。',
         allowedTools: '允许的工具',
         allowedToolsHint:
-          '每行一个工具引用。留空则允许工作区的所有工具，包括来自工具 API、MCP 以及该 Key 发起的运行。',
+          '每行一个工具引用。留空则允许工作区的所有工具，包括来自工具 API、MCP 以及该 Key 发起的运行。添加 function:<名称> 行可限制网关调用方能提供给模型的函数。',
         content: '运行内容',
         contentHint: '该 Key 发起的运行会记录哪些内容。',
         contentWorkspace: '跟随工作区设置',

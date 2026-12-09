@@ -55,6 +55,16 @@
         "api_key_id": {
           "type": ["string", "null"]
         },
+        "session_id": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Caller-named session grouping the runs of one external agent's task."
+        },
+        "end_user_id": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "The person the calling credential acted for, as the caller named them."
+        },
         "mode": {
           "type": "string",
           "description": "Domain-specific execution mode (e.g., chat, knowledge_ingest)."

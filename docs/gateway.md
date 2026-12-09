@@ -51,7 +51,8 @@ image parameters SOIT knows but does not send are the exception: ignoring
 one would return and bill an image other than the one asked for, so a value
 other than its default is refused. An OpenAI image parameter SOIT starts
 modelling is announced in the changelog, since from then on a value it
-ignored is refused or sent. `user` is accepted and not sent. The Responses
+ignored is refused or sent. `user` is recorded as the end user (see
+[Sessions and end users](#sessions-and-end-users)) and not sent. The Responses
 API (`/v1/responses`), Assistants, files, audio, batch and fine-tuning are
 not served.
 
@@ -86,7 +87,7 @@ export ANTHROPIC_MODEL=model:anthropic:claude-sonnet-5-5   # Claude Code
 | `system` | A string or `text` blocks, joined into one system message. |
 | `temperature`, `top_p`, `stop_sequences`, `stream` | Sent to the model. |
 | `tools`, `tool_choice` | Client-defined tools. `tool_choice` `auto`, `any`, `tool` and `none` are honoured; `disable_parallel_tool_use` is accepted and not sent. |
-| `top_k`, `metadata`, `service_tier`, `thinking`, `cache_control` | Accepted and not sent. Responses never carry thinking blocks, and thinking blocks in the history are dropped. |
+| `top_k`, `metadata`, `service_tier`, `thinking`, `cache_control` | Accepted and not sent; `metadata.user_id` is recorded as the run's end user. Responses never carry thinking blocks, and thinking blocks in the history are dropped. |
 | `anthropic-version`, `anthropic-beta` headers | Accepted and not interpreted. |
 
 Anything SOIT cannot carry is refused with `400` naming it rather than
@@ -99,8 +100,9 @@ A streamed call uses Anthropic's named events (`message_start`, `ping`,
 `content_block_start`, `content_block_delta`, `content_block_stop`,
 `message_delta`, `message_stop`). `message_start` carries SOIT's estimate of the
 prompt's tokens, and `message_delta` the provider's count once it is known. The
-gateway's outbound content check can hold text back, so a streamed reply may
-deliver its tool calls before its text. `stop_reason` follows what the provider
+gateway's outbound content check holds text back until it has been inspected,
+and holds tool calls until they are whole, so a `tool_use` block arrives with
+its whole input in one `input_json_delta` at the end of the reply. `stop_reason` follows what the provider
 reports (`end_turn`, `max_tokens`, `tool_use`, `stop_sequence`, `refusal`); a
 provider that reports a bare stop does not say whether a stop sequence ended
 the turn, so that case is `end_turn`, and `stop_sequence` is always `null`.
@@ -248,6 +250,45 @@ and **Settings › API** links each key to its runs. Daily usage aggregates sum
 calls, tokens and priced amount per day, entry, user or service principal,
 key, provider, model and operation.
 
+### Sessions and end users
+
+An agent such as a coding assistant makes many model calls, and tool calls
+over `/mcp`, for one task. Each is a run of its own. Send the same
+`X-SOIT-Session-Id` header with all of them and every run they open records
+it as `session_id`; `GET /api/v1/runs?session_id=...` then lists the task's
+runs together, model calls and tool calls alike.
+
+`X-SOIT-End-User` names the person the key is acting for; OpenAI's `user` field
+and Anthropic's `metadata.user_id` do the same when the header is absent.
+Runs record it as `end_user_id`, and `GET /api/v1/runs?end_user_id=...` filters
+by it. Both are chosen by the caller: they group and attribute calls, and
+never authorize one. A header must be 1 to 128 printable ASCII characters
+without spaces, or the call is refused with `400`; a `user` or `user_id`
+field that is not is recorded as `sha256:` and a digest of it, so its calls
+still group and the text itself is not stored.
+
+### Tool calls the model makes
+
+The functions a caller declares in `tools` run on the caller's side, so SOIT
+cannot stop such a call once the model has made it. It governs them in three
+places instead:
+
+- **Which functions may be offered.** A key's allowed tools may name client
+  functions as `function:<name>` (for example `function:Read`). A key that
+  names any may declare only those, and a request offering another is refused
+  with `403` before a run opens; a model only calls functions it was offered.
+  A key whose list holds only tool refs, or no list, may declare any function.
+- **What the calls say.** With content safety inspecting outbound text (the
+  default), a call's arguments are inspected before the client sees any of
+  them: a secret is redacted, or the call refused, by the same policy as the
+  reply's text. In a stream this means tool calls arrive whole, in one delta
+  with the stream's last chunk, rather than fragment by fragment. The
+  arguments of earlier calls, sent back in later turns, are inspected inbound
+  with the rest of the prompt.
+- **That they were made.** The model step records each call's id and name in
+  its metrics (`tool_calls`); arguments are content and follow the run's
+  content capture.
+
 ## Calling tools
 
 The same keys call the workspace's tools directly, with no agent in between:
@@ -335,7 +376,7 @@ once, when it starts, so running it once approved spends no more.
 | Tokens per UTC day (model calls) | `429`, `Retry-After` |
 | Allowed addresses (addresses or CIDR ranges) | `403` |
 | Allowed models (`model:` and `vmodel:` refs) | `403`; `/v1/models` lists only these |
-| Allowed tools (tool refs) | `403`; `/api/v1/tools` lists only these, and runs the key starts cannot call others either |
+| Allowed tools (tool refs, and client functions as `function:<name>`) | `403`; `/api/v1/tools` lists only these, and runs the key starts cannot call others either. Functions named here are the only ones the key may offer a model; see [Tool calls the model makes](#tool-calls-the-model-makes) |
 | Run content (`metadata_only`) | not a refusal: see below |
 
 Behind a load balancer or reverse proxy, set `TRUSTED_PROXIES` (a JSON list
@@ -494,7 +535,7 @@ is already sent.
 | 400 | `invalid_request_error` | a malformed request, `n` above 1, an image size out of range, an image parameter SOIT does not send |
 | 401 | `authentication_error` | a missing, revoked or expired key |
 | 402 | `insufficient_quota` | a hard-stop budget is spent (`budget_exhausted`) |
-| 403 | `permission_error` | the key's scope, model list or address list does not allow the call, or the workspace refuses calls with no price (`pricing_not_configured`) |
+| 403 | `permission_error` | the key's scope, model list, address list or function list does not allow the call, content safety refused the prompt, the reply or a tool call, or the workspace refuses calls with no price (`pricing_not_configured`) |
 | 404 | `invalid_request_error` | the model is not configured in the workspace |
 | 409 | `invalid_request_error` | the model or its provider is disabled, or the provider has no credential or governed base URL |
 | 422 | `invalid_request_error` | the model lacks a capability the call needs, such as tools or embeddings, its route cannot carry an image option asked for, or the provider's host does not resolve |
