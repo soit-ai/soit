@@ -16,6 +16,12 @@ import os
 # with `_env_file=None` still see its values, and production-validation tests
 # fail locally while passing in CI, which has no .env.
 os.environ.setdefault("PYTHON_DOTENV_DISABLED", "1")
+# LiteLLM downloads its model price and capability map on import unless told
+# otherwise, so tests that read it (image routes, capability presets, prices)
+# would pass or fail with whatever the remote copy says that day. Tests use
+# the map bundled with the locked LiteLLM version; it changes only when the
+# lock does. Set it to False to check against the remote map on purpose.
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 import pytest  # noqa: E402
 import pytest_asyncio
