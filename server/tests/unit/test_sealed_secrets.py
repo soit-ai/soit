@@ -73,11 +73,12 @@ def test_the_backend_setting_is_validated() -> None:
         Settings(_env_file=None, secrets_backend="file")
 
 
-def test_production_runs_the_sealed_backend_without_vault() -> None:
-    production = _production_settings(secrets_backend="sealed", vault_url=None, vault_token=None)
-
-    production.validate_runtime_requirements()
-    assert any("SECRET_KEY" in warning for warning in production.runtime_warnings())
+def test_production_refuses_the_sealed_backend() -> None:
+    # A database dump and SECRET_KEY together would open every sealed value,
+    # so production keeps secret values in Vault, Vault settings or not.
+    for vault in ({"vault_url": None, "vault_token": None}, {}):
+        with pytest.raises(ValueError, match="SECRETS_BACKEND=vault"):
+            _production_settings(secrets_backend="sealed", **vault).validate_runtime_requirements()
     with pytest.raises(ValueError, match="Vault URL and token"):
         _production_settings(
             secrets_backend="vault", vault_url=None, vault_token=None
@@ -95,3 +96,17 @@ def test_the_container_selects_the_sealed_store(monkeypatch: pytest.MonkeyPatch)
     store = Container()._create_secrets_port()
 
     assert isinstance(store, SealedDatabaseSecretValueStore)
+
+
+def test_the_container_refuses_the_sealed_store_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The settings check runs at startup; a process that skipped it still
+    # does not open sealed values in production.
+    from app.settings.settings import settings
+    from app.wiring.container import Container
+
+    monkeypatch.setattr(Container, "_is_explicit_test_runtime", staticmethod(lambda: False))
+    monkeypatch.setattr(settings, "secrets_backend", "sealed")
+    monkeypatch.setattr(settings, "environment", "production")
+
+    with pytest.raises(RuntimeError, match="Vault secrets backend"):
+        Container()._create_secrets_port()

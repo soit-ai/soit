@@ -47,7 +47,11 @@ x-server-environment: &server_environment
   STORAGE_URL: file:///data/storage
   STORAGE_AUTO_MKDIR: "true"
   VECTOR_BACKEND: pgvector
-  SECRETS_BACKEND: sealed
+  # Sealed in PostgreSQL for local installs. Production refuses it: set
+  # SECRETS_BACKEND=vault with VAULT_URL and VAULT_TOKEN (docker/init.sh --domain).
+  SECRETS_BACKEND: ${SECRETS_BACKEND:-sealed}
+  VAULT_URL: ${VAULT_URL:-}
+  VAULT_TOKEN: ${VAULT_TOKEN:-}
   # The default is refused in production; docker/init.sh writes a fresh one.
   SECRET_KEY: ${SECRET_KEY:-soit-lite-evaluation-secret-key-change-me}
   ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}

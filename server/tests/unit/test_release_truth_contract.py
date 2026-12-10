@@ -95,7 +95,9 @@ def test_the_lite_profile_carries_the_same_runtime_manifest() -> None:
         for key in ("PLATFORM_VERSION", "PLATFORM_EDITION", "ENABLE_EGRESS_POLICY"):
             assert environment[key] == reference[key], (service_name, key)
         assert environment["VECTOR_BACKEND"] == "pgvector"
-        assert environment["SECRETS_BACKEND"] == "sealed"
+        # Sealed by default for local installs; production sets Vault.
+        assert environment["SECRETS_BACKEND"] == "${SECRETS_BACKEND:-sealed}"
+        assert environment["VAULT_URL"] == "${VAULT_URL:-}"
     # The lite profile is five long-running containers plus one-shot jobs.
     long_running = {
         name for name, service in lite["services"].items() if service.get("restart") != "no"

@@ -66,7 +66,8 @@ runs).
 ### Production with the lite profile
 
 ```bash
-sh docker/init.sh --domain soit.example.com --email you@example.com
+VAULT_TOKEN=... sh docker/init.sh --domain soit.example.com \
+  --vault-url https://vault.example.com:8200 --email you@example.com
 docker compose -f docker/docker-compose.lite.yml up -d
 ```
 
@@ -77,10 +78,14 @@ the host and open both ports first.
 
 What production checks, and what it leaves to you:
 
-- `SECRET_KEY` seals every stored secret. Back `docker/.env` up with the
-  database and never change the key: a new one leaves every secret
-  unreadable. Use Vault (`SECRETS_BACKEND=vault`) when secrets must live
-  outside the database.
+- Secret values live in a Vault you operate. Production refuses secrets
+  sealed in PostgreSQL, since a database dump and `SECRET_KEY` together would
+  open every one, so `init.sh` requires `--vault-url` with `--domain` and
+  writes `SECRETS_BACKEND=vault`. It reads the token from `VAULT_TOKEN` in
+  its environment, never from the command line; without one it leaves
+  `VAULT_TOKEN=` empty in `docker/.env`, and the API refuses to start until
+  it is set. The token needs read, write and delete on the KV v2 `secret/`
+  mount.
 - Tracing is off unless `OTEL_ENABLED=true` and an
   `OTEL_EXPORTER_OTLP_ENDPOINT` are set; runs, costs and audit are recorded
   either way.

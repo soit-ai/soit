@@ -232,9 +232,10 @@ class Settings(BaseSettings):
     vault_token: str | None = None
     """Vault token."""
     secrets_backend: str = "vault"
-    """Where secret values live: `vault`, or `sealed` for evaluation
+    """Where secret values live: `vault`, or `sealed` for local and evaluation
     installs, which keeps them in the application database sealed with a key
-    derived from `SECRET_KEY`. Production requires Vault."""
+    derived from `SECRET_KEY`. Production refuses `sealed`: anyone holding a
+    database dump and the application secret could open every value."""
 
     # Observe
     sentry_dsn: str | None = None
@@ -827,12 +828,6 @@ class Settings(BaseSettings):
                 "OpenTelemetry tracing is off; runs, costs and audit are still recorded, "
                 "but no traces are exported"
             )
-        if self.secrets_backend == "sealed":
-            warnings.append(
-                "Secret values are sealed in PostgreSQL with a key derived from SECRET_KEY: "
-                "back up SECRET_KEY with the database, and never change it, or every stored "
-                "secret becomes unreadable"
-            )
         if self.plugin_signature_required and not self.plugin_signature_public_keys:
             warnings.append(
                 "No PLUGIN_SIGNATURE_PUBLIC_KEYS: third-party plugin packages cannot be installed"
@@ -879,9 +874,12 @@ class Settings(BaseSettings):
             raise ValueError("Content safety is set to http but no endpoint is configured")
         if self.otel_enabled and not (self.otel_exporter_otlp_endpoint or "").strip():
             raise ValueError("Production requires an OpenTelemetry OTLP endpoint when tracing is on")
-        # Sealed secrets (the lite profile) keep values in PostgreSQL behind a
-        # key derived from SECRET_KEY; Vault is required only when chosen.
-        if self.secrets_backend == "vault" and (not self.vault_url or not self.vault_token):
+        # Sealed secrets keep values in PostgreSQL behind a key derived from
+        # SECRET_KEY, so a database dump plus the application secret opens
+        # every one. Production keeps secret values in Vault only.
+        if self.secrets_backend != "vault":
+            raise ValueError("Production requires the Vault secrets backend (SECRETS_BACKEND=vault)")
+        if not self.vault_url or not self.vault_token:
             raise ValueError("Production requires Vault URL and token")
         secret_key = (self.secret_key or "").strip()
         if len(secret_key) < 32 or secret_key in PLACEHOLDER_SECRET_KEYS:

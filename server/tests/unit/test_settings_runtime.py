@@ -180,7 +180,8 @@ def test_production_takes_safe_defaults_for_settings_left_unset() -> None:
         secret_key="s" * 32,
         event_bus_backend="redis",
         vector_backend="pgvector",
-        secrets_backend="sealed",
+        vault_url="http://vault:8200",
+        vault_token="vault-token",
         storage_url="file:///data/storage",
     )
 

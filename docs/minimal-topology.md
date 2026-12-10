@@ -54,11 +54,12 @@ sealed in PostgreSQL with a key derived from `SECRET_KEY` instead of Vault, and
 one `worker` runs knowledge ingest, the outbox dispatcher and the scheduler
 together.
 
-Nothing stops working, and the profile runs in production too. The trade is
-where files and secrets live: files sit on one host volume, and the sealed
-secret values are only as safe as `SECRET_KEY`, which must be backed up with
-the database and never changed. See
-[docker/README.md](../docker/README.md#lite-profile).
+Nothing stops working. The trade is where files and secrets live: files sit
+on one host volume, and the sealed secret values are only as safe as
+`SECRET_KEY`, which must be backed up with the database and never changed.
+Production refuses sealed secrets, so the profile runs in production only
+against a Vault you operate (`SECRETS_BACKEND=vault`, `VAULT_URL`,
+`VAULT_TOKEN`). See [docker/README.md](../docker/README.md#lite-profile).
 
 ## Topology 2: the full files without ingestion and schedules
 

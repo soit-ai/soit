@@ -121,7 +121,7 @@ SOIT 围绕四项能力组织。每一项都是一等公民，既可以单独使
 
 ## 快速开始
 
-在本地试用 SOIT 最快的方式是 lite 配置：5 个容器（带 pgvector 的 PostgreSQL、Redis、API、Web 与一个后台 worker），同样可以用于生产：
+在本地试用 SOIT 最快的方式是 lite 配置：5 个容器（带 pgvector 的 PostgreSQL、Redis、API、Web 与一个后台 worker），接入你自己运维的 Vault 后也可用于生产：
 
 ```bash
 git clone https://github.com/soit-ai/soit.git
@@ -130,7 +130,7 @@ sh docker/init.sh       # 生成带随机密钥的 docker/.env，并打印管理
 docker compose -f docker/docker-compose.lite.yml up -d
 ```
 
-然后打开 `http://localhost:5000`，用 `init.sh` 打印的账号登录。生产环境执行 `sh docker/init.sh --domain soit.example.com`，即在该域名上提供 HTTPS。
+然后打开 `http://localhost:5000`，用 `init.sh` 打印的账号登录。生产环境执行 `sh docker/init.sh --domain soit.example.com --vault-url <你的 Vault 地址>`，即在该域名上提供 HTTPS，并把密钥存进你的 Vault（生产环境必须使用 Vault）。
 
 首次启动你会得到：
 
@@ -139,7 +139,7 @@ docker compose -f docker/docker-compose.lite.yml up -d
 - 自动应用数据库迁移
 - 一个空的 Community 工作区，可以通过 UI 创建 Agent、Workflow 和知识库，没有演示种子数据
 
-lite 配置同样可以用于生产（见 [docker/README.md](docker/README.md#lite-profile)）。完整拓扑额外运行 MinIO 与 Vault，适用于要求文件存放在对象存储、密钥存放在数据库之外的场景，并把每个后台 worker 放在独立容器中运行。两种拓扑的向量都通过 pgvector 存在 PostgreSQL 中；向量规模更大的部署可以使用 SOIT Enterprise 的 Milvus 后端：
+lite 配置接入你自己运维的 Vault 后可用于生产（见 [docker/README.md](docker/README.md#lite-profile)）。完整拓扑额外运行 MinIO 与 Vault，适用于要求文件存放在对象存储、密钥存放在数据库之外的场景，并把每个后台 worker 放在独立容器中运行。两种拓扑的向量都通过 pgvector 存在 PostgreSQL 中；向量规模更大的部署可以使用 SOIT Enterprise 的 Milvus 后端：
 
 ```bash
 cp .env.example .env

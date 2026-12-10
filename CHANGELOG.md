@@ -51,15 +51,20 @@ record for operators.
   says so when the deployment admits new accounts by invitation only. The
   workspace switcher shows each workspace's organization when they span more
   than one.
-- The lite profile runs in production. `ENVIRONMENT=production` now accepts
-  pgvector (`VECTOR_BACKEND=pgvector`) and secrets sealed in PostgreSQL
-  (`SECRETS_BACKEND=sealed`, which needs no Vault), and tracing, a model
-  provider key in the environment and plugin signing keys are optional; the
-  API logs a warning at startup for each of those choices. Production also
-  takes its only accepted value for inline execution, the durable worker and
-  plugin signature and digest checks when they are left unset, so they no
-  longer have to be spelled out. Explicitly unsafe values, Milvus Lite and
-  the lite profile's default `SECRET_KEY` are still refused.
+- The lite profile runs in production against a Vault you operate.
+  `ENVIRONMENT=production` now accepts pgvector (`VECTOR_BACKEND=pgvector`),
+  and tracing, a model provider key in the environment and plugin signing
+  keys are optional; the API logs a warning at startup for each of those
+  choices. Secrets sealed in PostgreSQL (`SECRETS_BACKEND=sealed`) stay
+  refused in production, by the settings and by the container: a database
+  dump and `SECRET_KEY` together would open every one. `docker/init.sh
+  --domain` (`init.ps1 -Domain`) therefore requires `--vault-url`
+  (`-VaultUrl`), writes `SECRETS_BACKEND=vault`, and takes the token from
+  `VAULT_TOKEN` in its environment, never from the command line.
+  Production also takes its only accepted value for inline execution, the
+  durable worker and plugin signature and digest checks when they are left
+  unset, so they no longer have to be spelled out. Explicitly unsafe values
+  and the lite profile's default `SECRET_KEY` are still refused.
 - `docker/init.sh` (and `docker/init.ps1`) writes `docker/.env` for the lite
   profile with a random `SECRET_KEY`, database password and admin password;
   `--domain` also sets `ENVIRONMENT=production` and serves HTTPS on that name

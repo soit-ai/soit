@@ -286,7 +286,8 @@ def test_production_runs_the_pgvector_backend():
         database_url="postgresql://soit:secret@db.internal:5432/soit",
         event_bus_backend="redis",
         vector_backend="pgvector",
-        secrets_backend="sealed",
+        vault_url="http://vault:8200",
+        vault_token="vault-token",
         secret_key="k" * 40,
         storage_url="file:///data/storage",
     )

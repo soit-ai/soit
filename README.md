@@ -133,8 +133,9 @@ docker compose -f docker/docker-compose.lite.yml up -d
 ```
 
 Then open `http://localhost:5000` and sign in with what `init.sh` printed.
-For production, `sh docker/init.sh --domain soit.example.com` serves HTTPS
-on that name.
+For production, `sh docker/init.sh --domain soit.example.com --vault-url <your
+Vault>` serves HTTPS on that name and keeps secrets in your Vault, which
+production requires.
 
 What you get on first launch:
 
@@ -145,7 +146,7 @@ What you get on first launch:
 - Database migrations applied automatically
 - An empty Community workspace where Agents, Workflows, and Knowledge bases can be created through the UI without demo seed data
 
-The lite profile runs in production too (see
+The lite profile runs in production against a Vault you operate (see
 [docker/README.md](docker/README.md#lite-profile)). The full topology adds
 MinIO and Vault, for files in object storage and secrets kept outside the
 database, and runs each background worker in its own container. Vectors stay
