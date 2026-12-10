@@ -28,6 +28,9 @@ PLACEHOLDER_SECRET_KEYS = frozenset(
 )
 """SECRET_KEY values shipped in the repository, refused in production."""
 
+PLACEHOLDER_VAULT_TOKENS = frozenset({"soit-vault-root"})
+"""Root tokens of the dev-mode Vault the compose files ship, refused in production."""
+
 _PRODUCTION_SAFE_DEFAULTS: dict[str, bool] = {
     "response_interaction_inline_execution": False,
     "response_interaction_worker_enabled": True,
@@ -881,6 +884,11 @@ class Settings(BaseSettings):
             raise ValueError("Production requires the Vault secrets backend (SECRETS_BACKEND=vault)")
         if not self.vault_url or not self.vault_token:
             raise ValueError("Production requires Vault URL and token")
+        if self.vault_token.strip() in PLACEHOLDER_VAULT_TOKENS:
+            # The token of the dev-mode Vault the full topology starts. Startup
+            # also asks the server itself, which catches a dev server whose
+            # token was changed (app.wiring.production_checks).
+            raise ValueError("Production refuses the dev-mode Vault root token shipped in the repository")
         secret_key = (self.secret_key or "").strip()
         if len(secret_key) < 32 or secret_key in PLACEHOLDER_SECRET_KEYS:
             raise ValueError("Production requires a non-placeholder SECRET_KEY of at least 32 characters")

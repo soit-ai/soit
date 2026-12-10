@@ -171,7 +171,7 @@ machine is reached by its usual address.
 | Redis | `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`, `EVENT_BUS_REDIS_URL` | Set `REDIS_URL` and `EVENT_BUS_REDIS_URL` together. On a shared Redis, give SOIT its own database index, e.g. `redis://host.docker.internal:6379/3`. |
 | Object storage | `STORAGE_URL`, `STORAGE_OPTIONS_JSON`, `STORAGE_AUTO_MKDIR` | Any S3-compatible store. `STORAGE_OPTIONS_JSON` carries `endpoint_url`, `key` and `secret`; its default names the bundled `minio:9000`. With `STORAGE_AUTO_MKDIR=true` the application creates the bucket. |
 | Vector store | `VECTOR_BACKEND`, `PGVECTOR_URL`, `PGVECTOR_SCHEMA` | `pgvector`, the default, keeps vectors as tables in schema `PGVECTOR_SCHEMA` (`vector_store`) of the PostgreSQL at `PGVECTOR_URL`, which falls back to the application database. That PostgreSQL needs the `vector` extension: the application runs `CREATE EXTENSION IF NOT EXISTS vector`, and when its user lacks the privilege, an administrator creates the extension once. Another `VECTOR_BACKEND` name selects a backend an installed extension registers, such as `milvus` from SOIT Enterprise. |
-| Vault | `VAULT_URL`, `VAULT_TOKEN` | An empty `VAULT_URL` falls back to the bundled `http://vault:8200`, so without a Vault of your own, start the bundled one. |
+| Vault | `VAULT_URL`, `VAULT_TOKEN` | An empty `VAULT_URL` falls back to the bundled `http://vault:8200`, so without a Vault of your own, start the bundled one. The bundled one is a dev-mode server, which `ENVIRONMENT=production` refuses: production needs a Vault with persistent storage. |
 
 Backups: `operations/compose_backup.py` and `compose_restore.py` dump
 PostgreSQL and mirror MinIO through the bundled containers. Back up external

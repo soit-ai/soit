@@ -19,6 +19,7 @@ from app.infra.telemetry import configure_telemetry
 from app.kernel.observe.logging import setup_logging
 from app.modules.plugin.runtime.loader import PluginRuntimeLoader
 from app.settings.settings import settings
+from app.wiring.production_checks import verify_production_dependencies
 from app.wiring.response_interaction_worker import (
     GlobalResponseInteractionWorker,
     bounded_concurrency,
@@ -32,6 +33,7 @@ async def main() -> None:
     """Validate dependencies, load plugins, and start claiming interactions."""
     setup_logging()
     settings.validate_runtime_requirements()
+    await verify_production_dependencies()
     if not settings.response_interaction_worker_enabled:
         raise RuntimeError("RESPONSE_INTERACTION_WORKER_ENABLED must be true for the worker process")
     configure_telemetry(service_name="soit-response-worker")

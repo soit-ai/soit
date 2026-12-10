@@ -17,6 +17,7 @@ from app.kernel.observe.usage_aggregates import UsageAggregateReconciler
 from app.modules.plugin.runtime.loader import PluginRuntimeLoader
 from app.settings.settings import settings
 from app.wiring.outbox_handlers import get_outbox_registry, register_outbox_handlers
+from app.wiring.production_checks import verify_production_dependencies
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ async def main() -> None:
     """Validate dependencies, register consumers, and start polling."""
     setup_logging()
     settings.validate_runtime_requirements()
+    await verify_production_dependencies()
     configure_telemetry(service_name="soit-outbox-dispatcher")
     PluginRuntimeLoader().load_all()
     register_outbox_handlers()

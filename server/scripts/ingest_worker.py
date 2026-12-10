@@ -10,12 +10,15 @@ from app.infra.telemetry import configure_telemetry
 from app.modules.knowledge.runtime.ingest_worker import GlobalKnowledgeIngestWorker
 from app.modules.knowledge.runtime.sync_worker import GlobalKnowledgeSyncWorker
 from app.settings.settings import settings
+from app.wiring.production_checks import verify_production_dependencies
 
 
 async def main() -> None:
     """Start knowledge ingest worker."""
     import logging
     logging.basicConfig(level=settings.log_level or "INFO")
+    settings.validate_runtime_requirements()
+    await verify_production_dependencies()
     configure_telemetry(service_name="soit-knowledge-worker")
     print(
         f"Starting ingest worker: poll_interval={max(0.1, settings.knowledge_ingest_worker_poll_interval)} "

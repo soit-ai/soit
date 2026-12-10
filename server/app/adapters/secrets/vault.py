@@ -13,6 +13,18 @@ from app.kernel.ports.secrets.interface import SecretLocator, SecretValueStore
 from app.settings.settings import settings
 
 
+def read_storage_type(url: str, *, timeout: float = 5.0) -> str | None:
+    """The storage backend the Vault server at ``url`` reports, if it says.
+
+    ``sys/seal-status`` answers without a token. A dev-mode server reports
+    ``inmem``; one with persistent storage names it (``raft``, ``file``,
+    ``consul`` and so on).
+    """
+    status = hvac.Client(url=url, timeout=timeout).sys.read_seal_status()
+    value = status.get("storage_type") if isinstance(status, dict) else None
+    return str(value) if value else None
+
+
 class VaultSecretValueStore(SecretValueStore):
     """HashiCorp Vault secrets gateway adapter."""
 

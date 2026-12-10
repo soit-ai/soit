@@ -93,6 +93,9 @@ async def lifespan(app: FastAPI):
     """Application lifespan context manager."""
     _ = app
     app_settings.validate_runtime_requirements()
+    from app.wiring.production_checks import verify_production_dependencies
+
+    await verify_production_dependencies()
     for warning in app_settings.runtime_warnings():
         logger.warning("Production configuration: %s", warning)
     # Startup

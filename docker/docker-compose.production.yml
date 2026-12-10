@@ -37,7 +37,8 @@ x-server-environment: &server_environment
   SCHEDULE_WORKER_POLL_INTERVAL: ${SCHEDULE_WORKER_POLL_INTERVAL:-15}
 
   # Vault must not be a dev-mode server: a dev server keeps its data in memory
-  # and unseals itself with a fixed root token.
+  # and unseals itself with a fixed root token. Every process refuses to start
+  # against one (app/wiring/production_checks.py).
   VAULT_URL: ${VAULT_URL:?production requires an external Vault}
   VAULT_TOKEN: ${VAULT_TOKEN:?production requires a Vault token}
 

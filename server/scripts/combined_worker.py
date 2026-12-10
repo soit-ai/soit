@@ -31,6 +31,7 @@ from app.modules.knowledge.runtime.sync_worker import GlobalKnowledgeSyncWorker
 from app.modules.plugin.runtime.loader import PluginRuntimeLoader
 from app.settings.settings import settings
 from app.wiring.outbox_handlers import get_outbox_registry, register_outbox_handlers
+from app.wiring.production_checks import verify_production_dependencies
 from app.wiring.schedule_worker import ScheduleWorker
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ async def main() -> None:
     """Start the ingest, outbox and schedule loops side by side."""
     setup_logging()
     settings.validate_runtime_requirements()
+    await verify_production_dependencies()
     configure_telemetry(service_name="soit-worker")
     PluginRuntimeLoader().load_all()
     register_outbox_handlers()

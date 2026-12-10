@@ -15,12 +15,15 @@ import sys
 from app.infra.db.session import get_async_session_local
 from app.infra.telemetry import configure_telemetry
 from app.settings.settings import settings
+from app.wiring.production_checks import verify_production_dependencies
 from app.wiring.schedule_worker import ScheduleWorker
 
 
 async def main() -> None:
     """Start the schedule worker."""
     logging.basicConfig(level=settings.log_level or "INFO")
+    settings.validate_runtime_requirements()
+    await verify_production_dependencies()
     configure_telemetry(service_name="soit-scheduler")
     poll_interval = max(1.0, float(settings.schedule_worker_poll_interval))
     logging.getLogger(__name__).info(

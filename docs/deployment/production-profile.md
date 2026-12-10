@@ -48,8 +48,13 @@ vector deployments can use the Milvus backend in SOIT Enterprise
 (`VECTOR_BACKEND=milvus`).
 
 A dev-mode Vault keeps its data in memory and unseals itself with a fixed root
-token, so it loses every secret on restart. The profile cannot detect that for
-you; point `VAULT_URL` at a real server.
+token, so it loses every secret on restart. Production refuses one. The
+settings refuse the bundled dev server's root token (`soit-vault-root`), and
+at startup the API and every worker ask Vault's `sys/seal-status`, which
+needs no token, what storage it runs on: a server reporting `inmem` (a dev
+server, whatever its token), or a Vault that cannot be reached, stops the
+process before it serves. Point `VAULT_URL` at a server with persistent
+storage (`raft`, `file`, `consul` and the like).
 
 `ACCESS_TOKEN_EXPIRE_MINUTES` (default 30) is not the session length. Clients
 renew silently against `POST /refresh`, so this value is the worst case delay

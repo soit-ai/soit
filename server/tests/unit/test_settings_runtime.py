@@ -3,6 +3,11 @@
 import pytest
 
 from app.settings.settings import Settings
+from app.wiring import production_checks
+
+
+async def _no_dependency_checks() -> None:
+    """Startup's live checks, skipped where a test drives startup without Vault."""
 
 
 def _production_settings(**overrides) -> Settings:
@@ -267,6 +272,7 @@ async def test_production_startup_fails_when_plugin_registry_cannot_load(
         "validate_runtime_requirements",
         lambda self: None,
     )
+    monkeypatch.setattr(production_checks, "verify_production_dependencies", _no_dependency_checks)
     monkeypatch.setattr(main.app_settings, "environment", "production")
 
     def fail_load(_self) -> None:
@@ -292,6 +298,7 @@ async def test_production_startup_fails_when_outbox_handlers_cannot_register(
         "validate_runtime_requirements",
         lambda self: None,
     )
+    monkeypatch.setattr(production_checks, "verify_production_dependencies", _no_dependency_checks)
     monkeypatch.setattr(main.app_settings, "environment", "production")
     monkeypatch.setattr(main.app_settings, "knowledge_ingest_worker_enabled", True)
     monkeypatch.setattr(PluginRuntimeLoader, "load_all", lambda self: None)
