@@ -34,9 +34,6 @@ KNOWN_DRIFT = {
     ("modify_nullable", "user_mfa", "recovery_hashes_json"),
     ("modify_nullable", "workflow_runs", "inputs_json"),
     ("modify_nullable", "workflow_runs", "request_context_json"),
-    # The migration named the index differently from the model's default.
-    ("remove_index", "regression_reports", "ix_regression_reports_baseline"),
-    ("add_index", "regression_reports", "ix_regression_reports_baseline_report_id"),
 }
 
 

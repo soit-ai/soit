@@ -92,6 +92,7 @@ DROP_PRODUCT_FEEDBACK_PATH = VERSIONS_ROOT / "20261209110000_drop_product_feedba
 DROP_CREDIT_LEDGER_PATH = VERSIONS_ROOT / "20261209120000_drop_credit_ledger.py"
 RUN_SESSION_END_USER_PATH = VERSIONS_ROOT / "20261209130000_run_session_and_end_user.py"
 AUDIT_HASH_CHAIN_PATH = VERSIONS_ROOT / "20261211100000_audit_hash_chain.py"
+REGRESSION_BASELINE_INDEX_PATH = VERSIONS_ROOT / "20261211110000_rename_regression_baseline_index.py"
 SNAPSHOT_PATH = SERVER_ROOT / "alembic" / "schema" / "20260718140000.json"
 N1_SOURCE_COMMIT = "5cbdec2946d22c98dd364fc535007e55dcfe1580"
 
@@ -180,6 +181,7 @@ def test_fresh_install_has_one_root_revision() -> None:
         DROP_CREDIT_LEDGER_PATH.name,
         RUN_SESSION_END_USER_PATH.name,
         AUDIT_HASH_CHAIN_PATH.name,
+        REGRESSION_BASELINE_INDEX_PATH.name,
     ]
 
     module = _load_baseline()

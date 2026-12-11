@@ -242,6 +242,8 @@ record for operators.
 
 ### Fixed
 
+- `alembic check` on PostgreSQL no longer reports the regression reports'
+  baseline index: a migration renames it to the name the model gives it.
 - Cost breakdowns by day, subject, mode, provider and model left sandbox
   (regression rehearsal) runs in while the cost summary they break down left
   them out, so the two disagreed. Breakdowns now leave them out too, and
