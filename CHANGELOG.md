@@ -428,6 +428,11 @@ record for operators.
 
 ### Security
 
+- Processes that call a model no longer fetch LiteLLM's model price map
+  from GitHub when LiteLLM first loads, a request no egress policy saw.
+  LiteLLM uses the map bundled with the locked version; SOIT prices calls
+  from its own table either way. Set `LITELLM_LOCAL_MODEL_COST_MAP=False`
+  to fetch again.
 - SOIT pins the tools of remote MCP servers. The first call of a tool records
   a fingerprint of its definition; a later call to a tool whose description,
   schemas or annotations changed is refused as `mcp_tool_changed` and
