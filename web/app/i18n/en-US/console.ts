@@ -872,7 +872,8 @@ const translation = {
       'Spending limits for the workspace, an API key, a member or service principal, or an agent. A hard stop refuses model and tool calls once a budget is spent; crossing a threshold notifies workspace admins.',
     create: 'New budget',
     principal: 'service principal',
-    scopes: { workspace: 'Workspace', api_key: 'API key', user: 'Member', agent: 'Agent' },
+    scopes: { workspace: 'Workspace', api_key: 'API key', user: 'Member', agent: 'Agent', session: 'Session' },
+    eachSession: 'each session',
     periods: { month: 'Monthly', day: 'Daily' },
     tiles: {
       active: 'Active budgets',
@@ -910,8 +911,9 @@ const translation = {
     fields: {
       name: 'Name',
       scope: 'Applies to',
-      scopeHint: 'Everything in the workspace, or one key, member, principal or agent.',
+      scopeHint: 'Everything in the workspace, or one key, member, principal, agent or caller session.',
       target: 'Target',
+      sessionTarget: 'Session id, or empty for each session',
       pickTarget: 'Choose…',
       period: 'Period',
       amount: 'Limit',

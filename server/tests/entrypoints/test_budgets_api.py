@@ -11,6 +11,7 @@ from app.kernel.contracts.context import RequestContext
 from app.kernel.runtime.db.models.runs import Run, RunCostEntry
 from app.main import app
 from app.middleware.auth import get_current_context
+from app.modules.identity.domain.models import Tenant, Workspace
 
 BASE = "/api/v1/billing/budgets"
 
@@ -109,3 +110,54 @@ async def test_a_spent_budget_stops_gateway_calls(async_client, async_db, ctx) -
     assert error["type"] == "insufficient_quota"
     assert error["code"] == "budget_exhausted"
     assert "Hard cap" in error["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_session_budget_stops_one_session_and_reports_the_busiest(async_client, async_db, ctx) -> None:
+    async_db.add(Tenant(id=ctx.tenant_id, name="tenant"))
+    # The test model has no price; allowed, the session budget alone decides.
+    async_db.add(
+        Workspace(id=ctx.workspace_id, tenant_id=ctx.tenant_id, name="workspace", unpriced_call_policy="allow")
+    )
+    async_db.add(
+        Run(
+            id="run_session",
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            user_id=ctx.user_id,
+            mode="gateway",
+            status="succeeded",
+            session_id="sess-busy",
+        )
+    )
+    async_db.add(
+        RunCostEntry(
+            run_id="run_session",
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            billing_basis="tokens",
+            billed_quantity=Decimal(1),
+            currency="USD",
+            amount=Decimal("3"),
+        )
+    )
+    await async_db.commit()
+    created = await async_client.post(
+        BASE, json={"name": "Per session", "amount": "3", "currency": "USD", "scope_kind": "session"}
+    )
+    assert created.status_code == 201, created.text
+    status = (await async_client.get(f"{BASE}/{created.json()['data']['id']}/status")).json()["data"]
+    assert Decimal(status["spent"]) == Decimal("3")
+
+    body = {"model": "model:test:chat", "messages": [{"role": "user", "content": "hi"}]}
+    outcomes = []
+    for session_id in ("sess-busy", "sess-fresh"):
+        app.dependency_overrides[get_current_context] = lambda sid=session_id: dataclasses.replace(
+            ctx, session_id=sid
+        )
+        try:
+            reply = await async_client.post("/v1/chat/completions", json=body)
+            outcomes.append(reply.status_code)
+        finally:
+            app.dependency_overrides[get_current_context] = lambda: ctx
+    assert outcomes == [402, 200]

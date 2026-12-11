@@ -43,7 +43,10 @@ import { requestErrorMessage } from '@/utils/request'
 
 type StateFilter = 'all' | 'atRisk' | 'exhausted' | 'disabled'
 
-const SCOPES: BudgetScope[] = ['workspace', 'api_key', 'user', 'agent']
+const SCOPES: BudgetScope[] = ['workspace', 'api_key', 'user', 'agent', 'session']
+
+/** Scopes a budget may take without naming a target: a session budget then limits each session. */
+const scopeIdOptional = (scope: BudgetScope) => scope === 'workspace' || scope === 'session'
 const PERIODS: BudgetPeriod[] = ['month', 'day']
 const DEFAULT_THRESHOLDS = '50, 80, 100'
 
@@ -155,6 +158,7 @@ export default function ConsoleBudgets() {
         })),
       ],
       agent: (agentsQuery.data?.items || []).map((agent) => ({ id: agent.id, name: agent.name })),
+      session: [],
     }
     return byScope
   }, [keysQuery.data, membersQuery.data, principalsQuery.data, agentsQuery.data, t])
@@ -162,6 +166,9 @@ export default function ConsoleBudgets() {
   const scopeLabel = (status: BudgetStatus) => {
     const { scope_kind: kind, scope_id: id } = status.budget
     if (kind === 'workspace') return t('console.budgets.scopes.workspace')
+    if (kind === 'session' && !id) {
+      return `${t('console.budgets.scopes.session')} · ${t('console.budgets.eachSession')}`
+    }
     const name = targets[kind as BudgetScope]?.find((item) => item.id === id)?.name
     return `${t(`console.budgets.scopes.${kind as BudgetScope}`)} · ${name || id}`
   }
@@ -184,7 +191,7 @@ export default function ConsoleBudgets() {
     amount != null &&
     thresholds != null &&
     /^[A-Z]{3}$/.test(form.currency) &&
-    (form.scopeKind === 'workspace' || Boolean(form.scopeId))
+    (scopeIdOptional(form.scopeKind) || Boolean(form.scopeId.trim()))
 
   const createMutation = useMutation({
     mutationKey: ['console', 'budgets', 'create'],
@@ -193,7 +200,9 @@ export default function ConsoleBudgets() {
         {
           name: form.name.trim(),
           scope_kind: form.scopeKind,
-          ...(form.scopeKind === 'workspace' ? {} : { scope_id: form.scopeId }),
+          ...(form.scopeKind === 'workspace' || !form.scopeId.trim()
+            ? {}
+            : { scope_id: form.scopeId.trim() }),
           period: form.period,
           amount: amount!,
           currency: form.currency,
@@ -304,7 +313,18 @@ export default function ConsoleBudgets() {
               </option>
             ))}
           </select>
-          {form.scopeKind !== 'workspace' && (
+          {form.scopeKind === 'session' && (
+            <input
+              className="input"
+              aria-label={t('console.budgets.fields.target')}
+              placeholder={t('console.budgets.fields.sessionTarget')}
+              value={form.scopeId}
+              disabled={!editable}
+              maxLength={128}
+              onChange={(event) => setForm((state) => ({ ...state, scopeId: event.target.value }))}
+            />
+          )}
+          {form.scopeKind !== 'workspace' && form.scopeKind !== 'session' && (
             <select
               className="input"
               aria-label={t('console.budgets.fields.target')}

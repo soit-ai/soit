@@ -10,9 +10,10 @@ from sqlmodel.sql.sqltypes import UTCDateTime
 from app.kernel.commons.ids import generate_ulid
 from app.kernel.commons.time import utc_now
 
-BUDGET_SCOPES = ("workspace", "api_key", "user", "agent")
+BUDGET_SCOPES = ("workspace", "api_key", "user", "agent", "session")
 """What a budget limits: the whole workspace, one API key, one user or
-service principal (by user id), or one agent."""
+service principal (by user id), one agent, or caller sessions: with a
+scope_id that one session, without one each session separately."""
 
 BUDGET_PERIODS = ("day", "month")
 """UTC calendar periods; a budget's spend resets at the start of each."""

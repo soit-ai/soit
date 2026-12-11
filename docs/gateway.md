@@ -408,7 +408,14 @@ stops working when the principal is disabled or the owner leaves.
 ## Budgets
 
 A budget limits spend for the workspace, one key, one member or service
-principal, or one agent, per UTC day or month, in one currency. Manage them
+principal, one agent, or caller sessions, per UTC day or month, in one
+currency. A session budget (`scope_kind: session`) counts the runs that
+carry a session's `X-SOIT-Session-Id`: with a `scope_id` it limits that one
+session, without one it limits each session on its own, so one runaway task
+is stopped while the caller's other sessions go on; its status reports the
+session that spent the most. The caller chooses its session ids, so a
+session budget bounds a task that loops, not a caller that switches ids:
+pair it with a key or workspace budget for a ceiling. Manage them
 under **Govern › Budgets** or with `/api/v1/billing/budgets`;
 `GET /api/v1/billing/budgets/statuses` reports every budget's spend,
 remainder, percentage and forecast for the current period.

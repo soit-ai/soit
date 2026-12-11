@@ -1,12 +1,16 @@
 """ budgets
 
-Spending limits per workspace, API key, user or agent, per UTC day or month.
+Spending limits per workspace, API key, user, agent or caller session, per
+UTC day or month.
 
 Spend is read from two places so it is current without scanning a month of
 usage facts: completed days come from the daily usage aggregates, and today
 comes straight from the cost ledger, which every call writes before it
 returns. An agent budget reads its whole period from the ledger, joined to the
-runs the agent executed, because aggregates are not kept per agent.
+runs the agent executed, because aggregates are not kept per agent; a session
+budget does the same with the runs that carry the session's id. A session
+budget without a scope_id limits each session on its own: its spend, and the
+holds on it, are the calling session's.
 
 A hard-stop budget refuses a call when it is spent. Calls admitted but not yet
 finished have no cost recorded, so each admitted call also holds the budget
@@ -19,6 +23,7 @@ call's timeout.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -93,12 +98,32 @@ def _scope_on_aggregates(budget: Budget) -> list[Any]:
     return []
 
 
-def _scope_on_runs(budget: Budget) -> list[Any]:
+_LEDGER_ONLY_SCOPES = frozenset({"agent", "session"})
+"""Scopes the daily aggregates do not carry, read from the ledger for the whole period."""
+
+
+def _scope_on_runs(budget: Budget, session_id: str | None = None) -> list[Any]:
     if budget.scope_kind == "api_key":
         return [Run.api_key_id == budget.scope_id]
     if budget.scope_kind == "user":
         return [Run.user_id == budget.scope_id]
+    if budget.scope_kind == "session":
+        return [Run.session_id == (budget.scope_id or session_id)]
     return []
+
+
+def budget_session(budget: Budget, session_id: str | None) -> str | None:
+    """The session a session budget is measured for on this call; None for other scopes."""
+    if budget.scope_kind != "session":
+        return None
+    return budget.scope_id or session_id
+
+
+def hold_key(budget: Budget, session_id: str | None) -> str:
+    """What holds on ``budget`` are counted under: per session when it limits each one."""
+    if budget.scope_kind == "session" and not budget.scope_id and session_id:
+        return f"{budget.id}:session:{hashlib.sha256(session_id.encode()).hexdigest()[:24]}"
+    return budget.id
 
 
 def _agent_run_ids(budget: Budget) -> Any:
@@ -111,7 +136,11 @@ def _agent_run_ids(budget: Budget) -> Any:
 
 
 async def _ledger_spend(
-    db: AsyncSession, budget: Budget, since: datetime, until: datetime | None = None
+    db: AsyncSession,
+    budget: Budget,
+    since: datetime,
+    until: datetime | None = None,
+    session_id: str | None = None,
 ) -> BudgetSpend:
     clauses = [
         RunCostEntry.tenant_id == budget.tenant_id,
@@ -121,7 +150,7 @@ async def _ledger_spend(
         RunCostEntry.amount.is_not(None),
     ]
     query = select(func.coalesce(func.sum(RunCostEntry.amount), 0), func.count(RunCostEntry.id))
-    run_clauses = _scope_on_runs(budget)
+    run_clauses = _scope_on_runs(budget, session_id)
     if budget.scope_kind == "agent":
         clauses.append(RunCostEntry.run_id.in_(_agent_run_ids(budget)))
     elif run_clauses:
@@ -134,17 +163,26 @@ async def _ledger_spend(
 
 
 async def budget_spend(
-    db: AsyncSession, budget: Budget, now: datetime, *, as_of: bool = False
+    db: AsyncSession,
+    budget: Budget,
+    now: datetime,
+    *,
+    as_of: bool = False,
+    session_id: str | None = None,
 ) -> BudgetSpend:
     """What the budget's scope has spent in its current period, up to now.
 
     ``as_of`` counts nothing recorded after ``now``, for judging a cost that
-    was recorded earlier than it is looked at.
+    was recorded earlier than it is looked at. ``session_id`` is the session a
+    budget limiting each session is measured for; without one it has spent
+    nothing.
     """
     until = now if as_of else None
     period = budget_period(budget.period, now)
-    if budget.scope_kind == "agent":
-        return await _ledger_spend(db, budget, period.starts_at, until)
+    if budget.scope_kind == "session" and not budget_session(budget, session_id):
+        return BudgetSpend(ZERO, 0)
+    if budget.scope_kind in _LEDGER_ONLY_SCOPES:
+        return await _ledger_spend(db, budget, period.starts_at, until, session_id)
     today = budget_period("day", now)
     past = BudgetSpend(ZERO, 0)
     if period.start < today.start:
@@ -168,6 +206,31 @@ async def budget_spend(
         past = BudgetSpend(Decimal(str(total)), int(calls))
     current = await _ledger_spend(db, budget, today.starts_at, until)
     return BudgetSpend(past.spent + current.spent, past.calls + current.calls)
+
+
+async def busiest_session(db: AsyncSession, budget: Budget, now: datetime) -> str | None:
+    """The session that spent most this period, for reporting a budget that limits each."""
+    period = budget_period(budget.period, now)
+    total = func.sum(RunCostEntry.amount)
+    row = (
+        await db.exec(
+            select(Run.session_id)
+            .select_from(RunCostEntry)
+            .join(Run, Run.id == RunCostEntry.run_id)
+            .where(
+                RunCostEntry.tenant_id == budget.tenant_id,
+                RunCostEntry.workspace_id == budget.workspace_id,
+                RunCostEntry.created_at >= period.starts_at,
+                RunCostEntry.currency == budget.currency,
+                RunCostEntry.amount.is_not(None),
+                Run.session_id.is_not(None),
+            )
+            .group_by(Run.session_id)
+            .order_by(total.desc())
+            .limit(1)
+        )
+    ).first()
+    return row[0] if row else None
 
 
 async def agent_of_run(db: AsyncSession, run: Run | None) -> str | None:
@@ -283,20 +346,32 @@ class BudgetGuard:
         self.clock = clock
         self.unpriced_policy = unpriced_policy
 
-    async def _agent_of(self, run_id: str | None) -> str | None:
-        if not run_id:
-            return None
-        run = await self.db.get(Run, run_id)
-        return await agent_of_run(self.db, run)
+    async def _run(self, run_id: str | None) -> Run | None:
+        return await self.db.get(Run, run_id) if run_id else None
+
+    async def _session_of(self, run_id: str | None) -> str | None:
+        """The caller's session: named on the request, or recorded on the run."""
+        if self.ctx.session_id:
+            return self.ctx.session_id
+        run = await self._run(run_id)
+        return run.session_id if run is not None else None
 
     async def applicable(self, run_id: str | None) -> list[Budget]:
         scopes = [Budget.scope_kind == "workspace"]
         scopes.append(and_(Budget.scope_kind == "user", Budget.scope_id == self.ctx.user_id))
         if self.ctx.api_key_id:
             scopes.append(and_(Budget.scope_kind == "api_key", Budget.scope_id == self.ctx.api_key_id))
-        agent_id = await self._agent_of(run_id)
+        agent_id = await agent_of_run(self.db, await self._run(run_id))
         if agent_id:
             scopes.append(and_(Budget.scope_kind == "agent", Budget.scope_id == agent_id))
+        session_id = await self._session_of(run_id)
+        if session_id:
+            scopes.append(
+                and_(
+                    Budget.scope_kind == "session",
+                    or_(Budget.scope_id.is_(None), Budget.scope_id == session_id),
+                )
+            )
         query = select(Budget).where(
             and_(
                 Budget.tenant_id == self.ctx.tenant_id,
@@ -309,7 +384,14 @@ class BudgetGuard:
         return list((await self.db.exec(query)).scalars())
 
     async def _refuse(
-        self, budget: Budget, spend: BudgetSpend, *, operation: str, reason: str, now: datetime
+        self,
+        budget: Budget,
+        spend: BudgetSpend,
+        *,
+        operation: str,
+        reason: str,
+        now: datetime,
+        session_id: str | None = None,
     ) -> None:
         period = budget_period(budget.period, now)
         details = {
@@ -325,6 +407,8 @@ class BudgetGuard:
             "resets_at": period.resets_at.isoformat(),
             "operation": operation,
         }
+        if budget.scope_kind == "session":
+            details["session_id"] = budget_session(budget, session_id)
         if self.recorder is not None:
             try:
                 await self.recorder.record_block(self.ctx, details=details)
@@ -337,22 +421,28 @@ class BudgetGuard:
         if not budgets:
             return
         now = self.clock()
+        session_id = await self._session_of(run_id)
         spends: dict[str, BudgetSpend] = {}
+        held: dict[str, Budget] = {}
         requests: list[HoldRequest] = []
         for budget in budgets:
-            spend = await budget_spend(self.db, budget, now)
+            spend = await budget_spend(self.db, budget, now, session_id=session_id)
             if spend.spent >= budget.amount:
-                await self._refuse(budget, spend, operation=operation, reason="spent", now=now)
+                await self._refuse(
+                    budget, spend, operation=operation, reason="spent", now=now, session_id=session_id
+                )
             spends[budget.id] = spend
-            requests.append(
-                HoldRequest(budget.id, hold_capacity(budget.amount - spend.spent, spend.average_call))
-            )
+            key = hold_key(budget, session_id)
+            held[key] = budget
+            requests.append(HoldRequest(key, hold_capacity(budget.amount - spend.spent, spend.average_call)))
         if self.reservations is None:
             return
         outcome = await self.reservations.acquire(requests, ttl_seconds=hold_ttl_seconds(operation))
         if isinstance(outcome, HoldRefusal):
-            budget = next(budget for budget in budgets if budget.id == outcome.budget_id)
-            await self._refuse(budget, spends[budget.id], operation=operation, reason="reserved", now=now)
+            budget = held[outcome.budget_id]
+            await self._refuse(
+                budget, spends[budget.id], operation=operation, reason="reserved", now=now, session_id=session_id
+            )
             return
         track_hold(self.db, outcome, self.reservations, run_id=run_id)
 
@@ -427,7 +517,8 @@ def _validated(scope_kind: str, scope_id: str | None, period: str) -> None:
         raise ValidationError(f"Unknown budget scope: {scope_kind}", {"param": "scope_kind"})
     if scope_kind == "workspace" and scope_id:
         raise ValidationError("A workspace budget takes no scope_id", {"param": "scope_id"})
-    if scope_kind != "workspace" and not scope_id:
+    # A session budget without a scope_id limits each session separately.
+    if scope_kind not in ("workspace", "session") and not scope_id:
         raise ValidationError(f"A {scope_kind} budget needs a scope_id", {"param": "scope_id"})
     if period not in BUDGET_PERIODS:
         raise ValidationError(f"Unknown budget period: {period}", {"param": "period"})
@@ -537,7 +628,9 @@ class BudgetService:
     async def _status_of(self, budget: Budget) -> BudgetStatus:
         now = self.clock()
         period = budget_period(budget.period, now)
-        spend = await budget_spend(self.db, budget, now)
+        # A budget limiting each session reports the session nearest its limit.
+        session_id = await busiest_session(self.db, budget, now) if budget.scope_kind == "session" else None
+        spend = await budget_spend(self.db, budget, now, session_id=session_id)
         elapsed = max((now - period.starts_at).total_seconds(), 1.0)
         length = (period.resets_at - period.starts_at).total_seconds()
         forecast = (spend.spent * Decimal(str(length / elapsed))).quantize(Decimal("0.000001"))

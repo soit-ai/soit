@@ -76,6 +76,7 @@ async def _cost(
     user_id: str | None = None,
     api_key_id: str | None = None,
     agent_id: str | None = None,
+    session_id: str | None = None,
 ) -> RunCostEntry:
     if await async_db.get(Run, run_id) is None:
         async_db.add(
@@ -88,6 +89,7 @@ async def _cost(
                 mode="agent" if agent_id else "gateway",
                 subject_kind="agent" if agent_id else None,
                 subject_id=agent_id,
+                session_id=session_id,
                 status="succeeded",
             )
         )
@@ -345,3 +347,54 @@ async def test_an_agent_budget_counts_what_its_runs_started(async_db, ctx) -> No
         await guard.check(operation="embed", run_id="run_retrieval")
     # Its cost announces the agent budget's threshold too.
     assert [event.payload_json["budget_id"] for event in await _threshold_events(async_db)] == [agent_budget.id]
+
+
+@pytest.mark.asyncio
+async def test_a_session_budget_limits_each_session_on_its_own(async_db, ctx) -> None:
+    budget = _budget(ctx, name="Per session", scope_kind="session", amount=Decimal("5"))
+    async_db.add(budget)
+    await _cost(async_db, ctx, "5", run_id="run_s1", session_id="sess-1")
+    await _cost(async_db, ctx, "1", run_id="run_s2", session_id="sess-2")
+    reservations = _Reservations()
+
+    with pytest.raises(BudgetExhaustedError) as refused:
+        await BudgetGuard(async_db, replace(ctx, session_id="sess-1"), reservations=reservations).check(
+            operation="chat"
+        )
+    await BudgetGuard(async_db, replace(ctx, session_id="sess-2"), reservations=reservations).check(
+        operation="chat"
+    )
+    # A call that names no session is outside every session's budget.
+    await BudgetGuard(async_db, ctx, reservations=reservations).check(operation="chat")
+
+    assert (refused.value.details["scope_kind"], refused.value.details["session_id"]) == ("session", "sess-1")
+    # Holds are the session's own, so one busy session does not fill the others'.
+    assert reservations.granted[0].budget_ids[0].startswith(f"{budget.id}:session:")
+    # The run's recorded session counts when the call does not name one.
+    with pytest.raises(BudgetExhaustedError):
+        await BudgetGuard(async_db, ctx).check(operation="chat", run_id="run_s1")
+
+
+@pytest.mark.asyncio
+async def test_a_budget_for_one_session_sees_only_that_session(async_db, ctx) -> None:
+    budget = _budget(ctx, scope_kind="session", scope_id="sess-1", amount=Decimal("5"))
+    async_db.add(budget)
+    await _cost(async_db, ctx, "3", run_id="run_s1", session_id="sess-1")
+    await _cost(async_db, ctx, "4", run_id="run_s2", session_id="sess-2")
+
+    assert (await budget_spend(async_db, budget, utc_now())).spent == Decimal("3")
+    await BudgetGuard(async_db, replace(ctx, session_id="sess-2")).check(operation="chat")
+
+
+@pytest.mark.asyncio
+async def test_a_session_threshold_is_announced_once_per_session(async_db, ctx) -> None:
+    async_db.add(_budget(ctx, scope_kind="session", thresholds_json=[100], hard_stop=False))
+    await async_db.commit()
+
+    for run_id, session_id in (("run_a", "sess-a"), ("run_a", "sess-a"), ("run_b", "sess-b")):
+        entry = await _cost(async_db, ctx, "10", run_id=run_id, session_id=session_id)
+        await handle_cost_recorded_budget(async_db, _cost_event(entry))
+        await async_db.commit()
+
+    events = await _threshold_events(async_db)
+    assert sorted(event.payload_json["session_id"] for event in events) == ["sess-a", "sess-b"]

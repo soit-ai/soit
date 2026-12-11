@@ -28,7 +28,9 @@ from app.kernel.runtime.db.models.runs import Run, RunCostEntry
 from app.modules.billing.application.budgets import (
     agent_of_run,
     budget_period,
+    budget_session,
     budget_spend,
+    hold_key,
 )
 from app.modules.billing.domain.models import Budget
 from app.modules.billing.events import BUDGET_THRESHOLD_REACHED
@@ -47,6 +49,13 @@ async def _budgets_covering(db: AsyncSession, entry: RunCostEntry, run: Run | No
     agent_id = await agent_of_run(db, run)
     if agent_id:
         scopes.append(and_(Budget.scope_kind == "agent", Budget.scope_id == agent_id))
+    if run is not None and run.session_id:
+        scopes.append(
+            and_(
+                Budget.scope_kind == "session",
+                or_(Budget.scope_id.is_(None), Budget.scope_id == run.session_id),
+            )
+        )
     query = select(Budget).where(
         and_(
             Budget.tenant_id == entry.tenant_id,
@@ -70,8 +79,11 @@ async def handle_cost_recorded_budget(db: AsyncSession, row: EventOutbox) -> Non
     if entry is None or entry.amount is None or entry.amount <= 0 or not entry.currency:
         return
     run = await db.get(Run, entry.run_id)
+    session_id = run.session_id if run is not None else None
     for budget in await _budgets_covering(db, entry, run):
-        spend = await budget_spend(db, budget, entry.created_at, as_of=True)
+        spend = await budget_spend(db, budget, entry.created_at, as_of=True, session_id=session_id)
+        # A budget limiting each session reaches each threshold once per session.
+        key = hold_key(budget, session_id).removeprefix(budget.id)
         after = spend.spent / budget.amount * 100
         before = (spend.spent - entry.amount) / budget.amount * 100
         period = budget_period(budget.period, entry.created_at)
@@ -79,7 +91,7 @@ async def handle_cost_recorded_budget(db: AsyncSession, row: EventOutbox) -> Non
             if not (before < Decimal(threshold) <= after):
                 continue
             envelope = DomainEventEnvelope(
-                event_id=f"evt_budget_{budget.id}_{period.start.isoformat()}_{threshold}",
+                event_id=f"evt_budget_{budget.id}{key}_{period.start.isoformat()}_{threshold}",
                 event_type=BUDGET_THRESHOLD_REACHED,
                 tenant_id=budget.tenant_id,
                 workspace_id=budget.workspace_id,
@@ -101,6 +113,7 @@ async def handle_cost_recorded_budget(db: AsyncSession, row: EventOutbox) -> Non
                     "amount": format(budget.amount, "f"),
                     "currency": budget.currency,
                     "hard_stop": budget.hard_stop,
+                    **({"session_id": budget_session(budget, session_id)} if budget.scope_kind == "session" else {}),
                 },
             )
             try:

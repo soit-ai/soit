@@ -20,9 +20,13 @@ class BudgetCreate(BaseModel):
     """A spending limit for part of the workspace."""
 
     name: str = Field(min_length=1, max_length=255)
-    scope_kind: Literal["workspace", "api_key", "user", "agent"] = "workspace"
+    scope_kind: Literal["workspace", "api_key", "user", "agent", "session"] = "workspace"
     scope_id: str | None = Field(
-        default=None, description="The key, user, service principal or agent id"
+        default=None,
+        description=(
+            "The key, user, service principal, agent or session id; a session budget "
+            "without one limits each session separately"
+        ),
     )
     period: Literal["day", "month"] = "month"
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=6)

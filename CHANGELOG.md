@@ -14,6 +14,11 @@ record for operators.
 
 ### Added
 
+- Budgets can limit caller sessions (`scope_kind: session`): with a
+  `scope_id` one session, without one each session on its own, counting the
+  runs that carry its `X-SOIT-Session-Id`. Holds and threshold alerts are
+  kept per session, so one runaway task is stopped while the caller's other
+  sessions go on. **Govern › Budgets** offers the new scope.
 - `GET /api/v1/security/policies/effective` lists every rule a workspace's
   gateways decide under in one document: deployment egress and content
   safety settings, the tenant and workspace policy bundles, the workspace's

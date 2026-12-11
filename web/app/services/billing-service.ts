@@ -1,6 +1,6 @@
 import { del, get, patch, post, type RequestConfigWithToast } from '@/utils/request'
 
-export type BudgetScope = 'workspace' | 'api_key' | 'user' | 'agent'
+export type BudgetScope = 'workspace' | 'api_key' | 'user' | 'agent' | 'session'
 export type BudgetPeriod = 'day' | 'month'
 
 /** Mirrors `BudgetResponse`. Amounts are decimal strings in `currency`. */

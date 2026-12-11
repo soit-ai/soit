@@ -874,7 +874,8 @@ const translation = {
       '为工作区、API Key、成员或服务主体、Agent 设置花费上限。启用硬性停止后，预算用尽即拒绝模型和工具调用；超过阈值时通知工作区管理员。',
     create: '新建预算',
     principal: '服务主体',
-    scopes: { workspace: '工作区', api_key: 'API Key', user: '成员', agent: 'Agent' },
+    scopes: { workspace: '工作区', api_key: 'API Key', user: '成员', agent: 'Agent', session: '会话' },
+    eachSession: '每个会话',
     periods: { month: '每月', day: '每日' },
     tiles: {
       active: '生效中的预算',
@@ -912,8 +913,9 @@ const translation = {
     fields: {
       name: '名称',
       scope: '适用对象',
-      scopeHint: '整个工作区，或单个 Key、成员、主体或 Agent。',
+      scopeHint: '整个工作区，或单个 Key、成员、主体、Agent 或调用方会话。',
       target: '目标',
+      sessionTarget: '会话 ID，留空则限制每个会话',
       pickTarget: '选择…',
       period: '周期',
       amount: '上限',
