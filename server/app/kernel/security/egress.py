@@ -363,6 +363,8 @@ async def _refuse(
             "url": url,
             "domain": domain,
             "resource_ref": resource_ref,
+            "reason": reason,
+            **{key: value for key, value in bundles.items() if value},
         },
     )
 
@@ -373,7 +375,7 @@ async def check_egress_policy(
     parameters: dict[str, Any],
     *,
     reported_as: str | None = None,
-) -> None:
+) -> bool:
     """Check egress policy (deny-by-default).
 
     Args:
@@ -384,17 +386,21 @@ async def check_egress_policy(
             and its host, for a URL the caller must not disclose, such as one
             injected from a secret. The decision is still made on the URL.
 
+    Returns:
+        True when the policy allowed the target, False when it had nothing
+        to decide: egress policy is off, or the value is no network address.
+
     Raises:
         ForbiddenError: If egress is denied.
     """
     if not settings.enable_egress_policy:
-        return
+        return False
 
     # Extract URL from parameters
     url = parameters.get("url") or parameters.get("endpoint") or parameters.get("uri")
     if not url:
         # No URL in parameters, allow (might be a function call without HTTP)
-        return
+        return False
 
     # Check if it's an external URL without relying on case-sensitive prefixes.
     parsed_url = urlparse(str(url))
@@ -403,7 +409,7 @@ async def check_egress_policy(
     if scheme not in {"http", "https"}:
         if not scheme or "://" not in str(url):
             # Not a network address (a path, a data: or urn: value).
-            return
+            return False
         if not hostname:
             # file:///etc/passwd and the like: a target that names no host
             # is not something egress policy can allow.
@@ -465,7 +471,7 @@ async def check_egress_policy(
             )
             raise ForbiddenError(
                 "Egress policy lookup failed; request denied",
-                {"resource_ref": resource_ref},
+                {"resource_ref": resource_ref, "reason": "policy_lookup_failed"},
             ) from exc
 
     domain = policy._extract_domain(url)
@@ -515,6 +521,7 @@ async def check_egress_policy(
             bundles=bundles,
             reported_as=reported_as,
         )
+    return True
 
 
 _NETWORK_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*://\S*$")

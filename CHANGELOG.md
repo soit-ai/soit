@@ -14,6 +14,15 @@ record for operators.
 
 ### Added
 
+- Policy decisions are records of their own. When a gateway applies egress
+  policy, a key's tool or model list, the secret-reference rule, content
+  safety, a budget, the unpriced-call policy or an MCP tool pin, it records
+  a `policy.decision` audit event on the run and step it decided for: the
+  policy, the decision, its subject, a reason code and the rule. Run detail
+  lists them as `policy_decisions`, evidence bundles carry
+  `policy_decisions.jsonl`, and the governance matrix gains a
+  `policy_decisions` row and reads its egress row from them. The format is
+  `policy_decision_spec`.
 - Remote MCP servers are called in the stateless `2026-07-28` revision when
   they speak it, with no handshake or session per call, and through an
   `initialize` session otherwise; `protocol_version` in the plugin pins

@@ -665,7 +665,10 @@ async def test_get_run_includes_governance_evidence_matrix(async_db, ctx):
         "knowledge_citation",
         "child_workflow",
         "replay_ready",
+        "policy_decisions",
     }
+    # This run's evidence was written by hand, so no gateway decided anything.
+    assert evidence["policy_decisions"]["status"] == "not_applicable"
     assert evidence["actor_scope"]["status"] == "pass"
     assert evidence["subject_version"]["status"] == "pass"
     assert evidence["capability_binding"]["status"] == "pass"

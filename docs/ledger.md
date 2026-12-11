@@ -183,6 +183,31 @@ GET /api/v1/exports/{runs|steps|costs|audit|events}?since=…&until=…&format=j
 In the console, **Export** on Observe › Runs and Govern › Audit downloads
 the current window as CSV.
 
+## Policy decisions
+
+When a gateway applies a policy to a call, it records what it decided as an
+audit event of type `policy.decision`, on the run and step the call belongs
+to. Its payload, and the rows a run's detail (`policy_decisions`) and
+evidence bundle list, follow `app/kernel/specs/v1/policy_decision_spec.schema.json`:
+
+| Field | Meaning |
+| ----- | ------- |
+| `policy` | `egress`, `tool_access`, `model_access`, `secret_reference`, `content_safety`, `budget`, `unpriced_call` or `mcp_tool_pin` |
+| `decision` | `allow`, `deny`, `redact`, or `observe` for findings that changed nothing |
+| `subject_ref` | what was decided about: a host, a tool ref, a model ref (a URL injected from a secret is cited by the secret's reference) |
+| `reason` | a stable code, such as `not_allowlisted`, `tool_not_allowed` or `spent` |
+| `policy_ref` | the rule that decided: a policy bundle, a budget, an API key, a pinned fingerprint |
+
+Recorded today: every egress decision of a tool call (allowed and denied),
+a key's refused tool or model, a model's refused secret reference, budget
+and unpriced-call refusals, content safety verdicts with findings on model
+calls and tool results, and a changed MCP tool. A decision names targets,
+never content. A refusal made before a call has a run (an API request that
+never opened one) has no run to be listed with; the security audit events
+(`security.egress.blocked`, `billing.budget.blocked` and others) still record
+it. The run detail's governance matrix reads its egress row and its
+`policy_decisions` row from these records.
+
 ## Run evidence bundles
 
 ```
@@ -198,6 +223,7 @@ One run's evidence as a zip a reviewer can take away and check without SOIT:
 | `approvals.jsonl` | approval requests and decisions |
 | `citations.jsonl` | knowledge citations |
 | `content_safety.jsonl` | content safety findings per step (categories and decisions, never the matched text) |
+| `policy_decisions.jsonl` | every decision a gateway recorded for the run and its child runs, in `policy_decision_spec` (see below) |
 | `policy.json` | the policy bundle ids the run's decisions were made under |
 | `governance.json` | the governance evidence matrix of the run detail |
 | `manifest.json` | versions, content capture mode, child runs, and each file's SHA-256, size and record count |

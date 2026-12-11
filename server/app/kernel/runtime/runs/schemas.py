@@ -404,6 +404,9 @@ class RunDetailResponse(BaseModel):
     audits: list[RunAuditLogResponse] = Field(default_factory=list)
     child_runs: list[RunResponse] = Field(default_factory=list)
     governance_evidence: list[RunGovernanceEvidenceResponse] = Field(default_factory=list)
+    policy_decisions: list[dict[str, Any]] = Field(default_factory=list)
+    """The decisions gateways made for the run and its child runs, oldest
+    first, as ``policy_decision_spec`` describes them."""
 
 
 class RunAuditLogResponse(BaseModel):

@@ -40,6 +40,7 @@ from app.kernel.runtime.runs.schemas import (
 )
 from app.kernel.runtime.runs.tool_call_projection import project_run_tool_calls
 from app.kernel.runtime.status import ExecutionStatus
+from app.kernel.security.decisions import POLICY_DECISION_EVENT_TYPE, decision_record
 
 
 def _dimension_sum_columns() -> tuple[Any, ...]:
@@ -73,6 +74,17 @@ def _dimension_row_values(row: Any, offset: int = 0) -> dict[str, int]:
         "vector_count": int(row[offset + 7] or 0),
     }
 
+
+
+def _decision_summary(decisions: list[dict[str, Any]], policy: str) -> str:
+    """How many decisions a policy made on a run, by what it decided."""
+
+    counts: dict[str, int] = {}
+    for item in decisions:
+        decision = str(item.get("decision") or "unknown")
+        counts[decision] = counts.get(decision, 0) + 1
+    parts = ", ".join(f"{count} {decision}" for decision, count in sorted(counts.items()))
+    return f"{len(decisions)} {policy} decision(s) recorded: {parts}."
 
 class RunService:
     """Run query service for run records and cost summaries."""
@@ -407,7 +419,10 @@ class RunService:
         citations: list[dict[str, Any]],
         audits: list[RunAuditLogResponse],
         child_runs: list[RunResponse],
+        policy_decisions: list[dict[str, Any]] | None = None,
     ) -> list[RunGovernanceEvidenceResponse]:
+        decisions = policy_decisions or []
+        egress_decisions = [item for item in decisions if item.get("policy") == "egress"]
         step_metrics = [step.metrics_json or {} for step in steps if isinstance(step.metrics_json, dict)]
         audit_payloads: list[Any] = []
         for audit in audits:
@@ -486,7 +501,7 @@ class RunService:
             self._payload_has_key(payload, {"egress", "egress_policy", "egress_decision"})
             for payload in [*step_metrics, *audit_payloads]
         )
-        has_egress_evidence = bool(egress_refs or has_egress_key or url_refs)
+        has_egress_evidence = bool(egress_decisions or egress_refs or has_egress_key or url_refs)
 
         step_types = {step.step_type for step in steps}
         has_tool_steps = "tool" in step_types
@@ -655,11 +670,17 @@ class RunService:
                 summary=(
                     "This run has no governed tool egress surface."
                     if not egress_policy_applicable
+                    else _decision_summary(egress_decisions, "egress")
+                    if egress_decisions
                     else "Egress decision evidence was recorded."
                     if has_egress_evidence
                     else "No egress decision evidence was recorded for this run."
                 ),
-                evidence_refs=[*egress_refs, *url_refs],
+                evidence_refs=(
+                    [str(item["decision_id"]) for item in egress_decisions]
+                    if egress_decisions
+                    else [*egress_refs, *url_refs]
+                ),
                 missing=(
                     []
                     if not egress_policy_applicable or has_egress_evidence
@@ -775,6 +796,20 @@ class RunService:
                 summary="Run detail has enough evidence for operator replay." if not replay_missing else "Run detail is missing replay evidence.",
                 evidence_refs=[run.id],
                 missing=replay_missing,
+            ),
+            self._evidence(
+                "policy_decisions",
+                status="pass" if decisions else "not_applicable",
+                label="Policy decisions",
+                summary=(
+                    "; ".join(
+                        _decision_summary([item for item in decisions if item.get("policy") == policy], policy)
+                        for policy in sorted({str(item.get("policy")) for item in decisions})
+                    )
+                    if decisions
+                    else "No gateway recorded a policy decision for this run."
+                ),
+                evidence_refs=[str(item["decision_id"]) for item in decisions],
             ),
         ]
 
@@ -1408,6 +1443,7 @@ class RunService:
         for child_run_id in child_run_ids:
             audits.extend(await self.list_audits(run_id=child_run_id, limit=200, offset=0))
         child_runs = await self._list_child_runs(child_run_ids)
+        policy_decisions = await self.list_policy_decisions([run_id, *child_run_ids])
         governance_evidence = self._build_governance_evidence(
             run=run,
             steps=steps,
@@ -1417,6 +1453,7 @@ class RunService:
             citations=citations,
             audits=audits,
             child_runs=child_runs,
+            policy_decisions=policy_decisions,
         )
 
         return RunDetailResponse(
@@ -1432,7 +1469,28 @@ class RunService:
             audits=audits,
             child_runs=child_runs,
             governance_evidence=governance_evidence,
+            policy_decisions=policy_decisions,
         )
+
+    async def list_policy_decisions(self, run_ids: list[str]) -> list[dict[str, Any]]:
+        """The decisions gateways recorded for these runs, oldest first."""
+
+        if not run_ids:
+            return []
+        query = (
+            select(AuditEvent)
+            .where(
+                and_(
+                    AuditEvent.tenant_id == self.ctx.tenant_id,
+                    AuditEvent.workspace_id == self.ctx.workspace_id,
+                    AuditEvent.run_id.in_(run_ids),
+                    AuditEvent.event_type == POLICY_DECISION_EVENT_TYPE,
+                )
+            )
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+            .limit(1000)
+        )
+        return [decision_record(self._unwrap_row(row)) for row in (await self.db.exec(query)).all()]
 
     def _audit_clauses(
         self,

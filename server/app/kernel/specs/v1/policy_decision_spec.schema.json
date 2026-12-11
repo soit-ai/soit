@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PolicyDecision",
+  "description": "One decision a SOIT gateway made under a policy, as run evidence lists it (policy_decisions.jsonl in an evidence bundle, policy_decisions in a run's detail). It is recorded as an audit event of type policy.decision, whose payload carries the same fields. A decision names its target, never content: a host rather than a URL, a tool ref rather than its arguments, the categories a content check found rather than the text it matched.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision_id", "policy", "decision", "subject_ref", "created_at"],
+  "properties": {
+    "decision_id": {"type": "string", "description": "The audit event's id."},
+    "run_id": {"type": ["string", "null"]},
+    "step_id": {"type": ["string", "null"], "description": "The run step the decision was made for, when it had one."},
+    "policy": {
+      "enum": ["egress", "tool_access", "model_access", "secret_reference", "content_safety", "budget", "unpriced_call", "mcp_tool_pin"]
+    },
+    "decision": {
+      "enum": ["allow", "deny", "redact", "observe"],
+      "description": "observe records findings that changed nothing."
+    },
+    "subject_ref": {"type": "string", "description": "What was decided about: a host, a tool ref, a model ref, a secret id."},
+    "reason": {"type": ["string", "null"], "description": "A stable code, such as not_allowlisted or tool_not_allowed."},
+    "policy_ref": {"type": ["string", "null"], "description": "The rule that decided: a policy bundle, a budget, a pinned fingerprint."},
+    "actor_user_id": {"type": ["string", "null"]},
+    "api_key_id": {"type": ["string", "null"]},
+    "details": {"type": "object"},
+    "created_at": {"type": ["string", "null"], "format": "date-time"}
+  }
+}

@@ -350,12 +350,24 @@ async def test_tool_policy_audits_egress_denials(async_db, ctx, monkeypatch):
         select(AuditEvent).where(
             AuditEvent.run_id == run.id,
             AuditEvent.step_id == step.id,
+            AuditEvent.event_type == "gateway.request",
         )
     )).first()
     assert audit is not None
     audit_json = _audit_payload(audit)
     assert "https://evil.example/api" in audit_json
     assert "ForbiddenError" in audit_json
+    decision = (await async_db.exec(
+        select(AuditEvent).where(
+            AuditEvent.run_id == run.id,
+            AuditEvent.event_type == "policy.decision",
+        )
+    )).first()
+    decision = decision if isinstance(decision, AuditEvent) else decision[0]
+    assert decision.step_id == step.id
+    assert decision.payload_json["decision"] == "deny"
+    assert decision.payload_json["subject_ref"] == "evil.example"
+    assert decision.payload_json["reason"] == "not_allowlisted"
     tool_call = (step.metrics_json or {}).get("tool_call")
     assert tool_call["tool_ref"] == "tool:http:demo"
     assert tool_call["status"] == "failed"
@@ -680,6 +692,7 @@ async def test_builtin_ticket_tool_is_governed_and_redacts_secret(async_db, ctx,
         select(AuditEvent).where(
             AuditEvent.run_id == run.id,
             AuditEvent.step_id == step.id,
+            AuditEvent.event_type == "gateway.request",
         )
     )).first()
     assert audit is not None

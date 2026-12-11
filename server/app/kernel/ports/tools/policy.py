@@ -6,14 +6,17 @@ Tool port policies: timeout/retry/rate-limit/audit/egress.
 import json
 import math
 from typing import Any
+from urllib.parse import urlsplit
 
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 
 from app.kernel.commons.errors import (
+    BudgetExhaustedError,
     ForbiddenError,
     KernelError,
     TimeoutError,
+    UnpricedCallRefusedError,
     ValidationError,
 )
 from app.kernel.commons.ids import generate_ulid
@@ -55,6 +58,7 @@ from app.kernel.runtime.runs.tool_calls import (
     summarize_tool_payload,
 )
 from app.kernel.runtime.runs.writer import TraceWriter
+from app.kernel.security.decisions import record_policy_decision
 from app.kernel.security.egress import check_egress_policy, iter_network_urls
 from app.kernel.security.secret_values import scrub_secret_values
 
@@ -300,6 +304,54 @@ class ToolPolicyGateway(ToolPort):
             }
         }
 
+    async def _decide(self, kwargs: dict[str, Any], *, step_id: str | None = None, **decision: Any) -> None:
+        """Record a decision on the run's session, when the call has one."""
+
+        await record_policy_decision(
+            self.trace_writer.db if self.trace_writer is not None else None,
+            self.ctx,
+            run_id=resolve_run_id(kwargs, self.ctx),
+            step_id=step_id,
+            **decision,
+        )
+
+    async def _check_egress(
+        self,
+        tool_ref: str,
+        kwargs: dict[str, Any],
+        targets: list[tuple[str, str | None]],
+        step_id: str | None,
+    ) -> None:
+        """Decide every address the call reaches, and record each decision."""
+
+        for url, reported_as in targets:
+            # A URL from a secret is cited by the secret, never by its host.
+            subject = reported_as or urlsplit(url).hostname or url
+            try:
+                decided = await check_egress_policy(self.ctx, tool_ref, {"url": url}, reported_as=reported_as)
+            except ForbiddenError as refused:
+                details = refused.details or {}
+                await self._decide(
+                    kwargs,
+                    step_id=step_id,
+                    policy="egress",
+                    decision="deny",
+                    subject_ref=subject,
+                    reason=str(details.get("reason") or "denied"),
+                    policy_ref=details.get("workspace_bundle_id") or details.get("tenant_bundle_id"),
+                    details={"tool_ref": tool_ref},
+                )
+                raise
+            if decided:
+                await self._decide(
+                    kwargs,
+                    step_id=step_id,
+                    policy="egress",
+                    decision="allow",
+                    subject_ref=subject,
+                    details={"tool_ref": tool_ref},
+                )
+
     @staticmethod
     def _scrub_response(response: ToolResponse, injected: dict[str, str]) -> ToolResponse:
         """The response with every value injected into the call replaced."""
@@ -318,6 +370,9 @@ class ToolPolicyGateway(ToolPort):
         tool_ref: str,
         response: ToolResponse,
         evidence: list[dict[str, Any]],
+        *,
+        kwargs: dict[str, Any] | None = None,
+        step_id: str | None = None,
     ) -> ToolResponse:
         """Judge what a call returned as content entering the runtime.
 
@@ -342,6 +397,22 @@ class ToolPolicyGateway(ToolPort):
         verdict = await self.content_safety.inspect(text, direction=direction)
         if verdict.findings:
             evidence.append({**verdict.evidence(), "direction": direction.value, "subject": "tool_result"})
+            await self._decide(
+                kwargs or {},
+                step_id=step_id,
+                policy="content_safety",
+                decision={
+                    SafetyDecision.BLOCK: "deny",
+                    SafetyDecision.REDACT: "redact",
+                }.get(verdict.decision, "observe"),
+                subject_ref=tool_ref,
+                reason="tool_result",
+                details={
+                    "direction": direction.value,
+                    "provider": verdict.provider,
+                    "categories": [finding.category for finding in verdict.findings],
+                },
+            )
         if verdict.decision is SafetyDecision.BLOCK:
             raise ForbiddenError(
                 "Tool result refused by the content safety policy",
@@ -432,8 +503,16 @@ class ToolPolicyGateway(ToolPort):
         # an authenticated caller sent.
         arguments_from_model = bool(kwargs.pop("arguments_from_model", False))
         if not self.ctx.may_invoke_tool(tool_ref):
-            # Checked before anything is claimed or recorded: a key limited to
-            # other tools reaches none of this one, from any entry.
+            # Checked before anything is claimed: a key limited to other tools
+            # reaches none of this one, from any entry.
+            await self._decide(
+                kwargs,
+                policy="tool_access",
+                decision="deny",
+                subject_ref=tool_ref,
+                reason="tool_not_allowed",
+                policy_ref=f"api_key:{self.ctx.api_key_id}" if self.ctx.api_key_id else None,
+            )
             raise ForbiddenError(
                 "This API key may not invoke this tool",
                 {"param": "tool_ref", "tool_ref": tool_ref, "reason": "tool_not_allowed"},
@@ -444,6 +523,13 @@ class ToolPolicyGateway(ToolPort):
             # web pages and tool results reach: one that may name a secret can
             # be talked into sending any secret of the workspace anywhere the
             # tool reaches.
+            await self._decide(
+                kwargs,
+                policy="secret_reference",
+                decision="deny",
+                subject_ref=tool_ref,
+                reason="secret_reference_from_model",
+            )
             raise ForbiddenError(
                 "A model may not reference a secret in a tool call",
                 {"param": "parameters", "tool_ref": tool_ref, "reason": "secret_reference_from_model"},
@@ -505,7 +591,30 @@ class ToolPolicyGateway(ToolPort):
         # Admitted before the claim: a call the member's rate, the daily quota
         # or the spend guard refuses changes no state, so it is not recorded
         # as failed, and an approved call still runs when sent again.
-        await self._admit(tool_ref, kwargs, declared_policy)
+        try:
+            await self._admit(tool_ref, kwargs, declared_policy)
+        except BudgetExhaustedError as refused:
+            details = refused.details or {}
+            await self._decide(
+                kwargs,
+                policy="budget",
+                decision="deny",
+                subject_ref=tool_ref,
+                reason=str(details.get("reason") or "spent"),
+                policy_ref=details.get("budget_id"),
+            )
+            raise
+        except UnpricedCallRefusedError as refused:
+            details = refused.details or {}
+            await self._decide(
+                kwargs,
+                policy="unpriced_call",
+                decision="deny",
+                subject_ref=tool_ref,
+                reason=str(details.get("pricing_reason") or "unpriced"),
+                policy_ref=str(details.get("policy") or "") or None,
+            )
+            raise
 
         if tool_execution_service is not None and tool_execution_command is not None:
             tool_execution_claim = await tool_execution_service.claim(tool_execution_command)
@@ -527,12 +636,12 @@ class ToolPolicyGateway(ToolPort):
         start_time = utc_now()
         try:
             if self.enable_egress_check:
-                for url, reported_as in self._egress_targets(
-                    resolved_parameters, redacted_parameters
-                ):
-                    await check_egress_policy(
-                        self.ctx, tool_ref, {"url": url}, reported_as=reported_as
-                    )
+                await self._check_egress(
+                    tool_ref,
+                    kwargs,
+                    self._egress_targets(resolved_parameters, redacted_parameters),
+                    step.id if step else None,
+                )
 
             async def _invoke():
                 if tool_execution_service and tool_execution_claim:
@@ -579,7 +688,9 @@ class ToolPolicyGateway(ToolPort):
                 span.set_attribute("soit.tool.success", response.success)
             # Replaced before anything records, caches or returns the response.
             response = self._scrub_response(response, injected)
-            response = await self._inspect_result(tool_ref, response, safety_evidence)
+            response = await self._inspect_result(
+                tool_ref, response, safety_evidence, kwargs=kwargs, step_id=step.id if step else None
+            )
             egress_decision = self._egress_decision(tool_ref, redacted_parameters, success=response.success)
 
             # Audit log

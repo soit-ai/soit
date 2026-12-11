@@ -13,6 +13,9 @@ Kernel v1 schemas:
 - dataset_case_spec: one evaluation case as it is imported into and exported
   from a dataset (one JSON object per JSONL line), used by
   `app/modules/evaluation/application/dataset_format.py`
+- policy_decision_spec: one decision a gateway made under a policy, recorded
+  as a `policy.decision` audit event by `app/kernel/security/decisions.py`
+  and listed in run detail and evidence bundles
 
 Rules:
 - Keep v1 stable.

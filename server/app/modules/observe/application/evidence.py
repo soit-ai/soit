@@ -2,8 +2,8 @@
 
 One run's evidence as a single file a reviewer can take away: the run, its
 steps, costs and audit entries in the ledger contract, and beside them the
-tool calls, approvals, citations, content safety findings, policy bundle ids
-and governance matrix the run detail shows. ``manifest.json`` names every
+tool calls, approvals, citations, content safety findings, policy decisions,
+policy bundle ids and governance matrix the run detail shows. ``manifest.json`` names every
 file with its SHA-256, and ``SHA256SUMS`` lists the same digests in the
 format ``sha256sum -c`` checks.
 
@@ -265,6 +265,9 @@ class RunEvidenceService:
             "approvals.jsonl": (_jsonl(approval_rows), len(approval_rows)),
             "citations.jsonl": (_jsonl(citations), len(citations)),
             "content_safety.jsonl": (_jsonl(safety_findings), len(safety_findings)),
+            # What the gateways decided, as they recorded it: targets and
+            # reasons, never content, so a content-free run keeps them whole.
+            "policy_decisions.jsonl": (_jsonl(detail.policy_decisions), len(detail.policy_decisions)),
             "policy.json": (_json({"policy_bundle_ids": sorted(bundle_ids)}), len(bundle_ids)),
             "governance.json": (_json(governance), len(governance)),
         }

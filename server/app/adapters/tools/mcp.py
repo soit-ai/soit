@@ -40,6 +40,7 @@ from app.kernel.contracts.context import RequestContext
 from app.kernel.ports.secrets.interface import SecretsPort
 from app.kernel.ports.tools.interface import ToolPort, ToolResponse
 from app.kernel.runtime.db.models.audit import AuditEvent
+from app.kernel.security.decisions import record_policy_decision
 from app.kernel.security.egress import GovernedEgressGuard
 from app.modules.plugin.domain.models import MCP_TOOL_PINS_KEY, PluginInstalledArtifact
 from app.settings.settings import settings
@@ -366,7 +367,10 @@ class MCPToolAdapter(ToolPort):
                 live = next((tool for tool in tools_result.tools if tool.name == tool_name), None)
                 if live is None:
                     raise ValueError(f"MCP tool not found: {tool_name}")
-                await self._check_pin(db, ctx, server, tool_ref, tool_name, live)
+                await self._check_pin(
+                    db, ctx, server, tool_ref, tool_name, live,
+                    run_id=kwargs.get("run_id"), step_id=kwargs.get("run_step_id"),
+                )
                 return await session.call_tool(tool_name, arguments=parameters)
 
             async def _call() -> Any:
@@ -456,6 +460,9 @@ class MCPToolAdapter(ToolPort):
         tool_ref: str,
         tool_name: str,
         live: Any,
+        *,
+        run_id: str | None = None,
+        step_id: str | None = None,
     ) -> None:
         """Trust a tool's definition on first use, and refuse it once it changes."""
 
@@ -491,6 +498,18 @@ class MCPToolAdapter(ToolPort):
                 )
             )
             await db.flush()
+            await record_policy_decision(
+                db,
+                ctx,
+                policy="mcp_tool_pin",
+                decision="deny",
+                subject_ref=tool_ref,
+                reason="mcp_tool_changed",
+                policy_ref=str(pinned["fingerprint"]),
+                run_id=run_id,
+                step_id=step_id,
+                details={"observed_fingerprint": fingerprint},
+            )
             raise MCPToolChangedError(
                 f"MCP tool {tool_name} of {server.name} changed since it was first trusted; "
                 "disable and re-enable the server to trust its current tools"

@@ -19,8 +19,10 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode, Tracer
 
 from app.kernel.commons.errors import (
+    BudgetExhaustedError,
     ForbiddenError,
     KernelError,
+    UnpricedCallRefusedError,
 )
 from app.kernel.commons.errors import TimeoutError as KernelTimeoutError
 from app.kernel.commons.time import utc_now
@@ -64,6 +66,7 @@ from app.kernel.ports.safety.interface import (
 )
 from app.kernel.runtime.runs.content_capture import writer_capture
 from app.kernel.runtime.runs.writer import TraceWriter
+from app.kernel.security.decisions import record_policy_decision
 
 logger = logging.getLogger(__name__)
 
@@ -1205,7 +1208,52 @@ class LLMPolicyGateway(LLMPort):
         """Ask the spend guard about a call no price applies to; nothing when priced."""
         if reason is None or self.credit_guard is None:
             return
-        await check_unpriced(self.credit_guard, operation=operation, run_id=run_id, ref=target, reason=reason)
+        try:
+            await check_unpriced(self.credit_guard, operation=operation, run_id=run_id, ref=target, reason=reason)
+        except UnpricedCallRefusedError as refused:
+            details = refused.details or {}
+            await self._decide(
+                run_id, policy="unpriced_call", decision="deny", subject_ref=target, reason=reason,
+                policy_ref=str(details.get("policy") or "") or None,
+            )
+            raise
+
+    async def _decide(self, run_id: str | None, *, step_id: str | None = None, **decision: Any) -> None:
+        """Record a decision on the run's session, when the call has one."""
+        await record_policy_decision(
+            self.trace_writer.db if self.trace_writer is not None else None,
+            self.ctx,
+            run_id=run_id,
+            step_id=step_id,
+            **decision,
+        )
+
+    async def _record_safety_decisions(
+        self,
+        run_id: str | None,
+        step_id: str,
+        model: str,
+        evidence: list[dict[str, Any]],
+    ) -> None:
+        """One decision per content check that found something on this step."""
+        for entry in evidence:
+            await self._decide(
+                run_id,
+                step_id=step_id,
+                policy="content_safety",
+                decision={"block": "deny", "redact": "redact"}.get(str(entry.get("decision")), "observe"),
+                subject_ref=model,
+                reason=str(entry.get("direction") or "") or None,
+                details={
+                    "direction": entry.get("direction"),
+                    "provider": entry.get("provider"),
+                    "categories": [
+                        finding.get("category")
+                        for finding in entry.get("findings") or []
+                        if isinstance(finding, dict)
+                    ],
+                },
+            )
 
     async def _first_available_route(
         self,
@@ -1375,7 +1423,14 @@ class LLMPolicyGateway(LLMPort):
         spends any rate or quota budget; the member's limits come before the
         key's, and the credit check, which reads the ledger, comes last.
         """
-        self._check_model_allowed(model)
+        try:
+            self._check_model_allowed(model)
+        except ForbiddenError:
+            await self._decide(
+                run_id, policy="model_access", decision="deny", subject_ref=model, reason="model_not_allowed",
+                policy_ref=f"api_key:{self.ctx.api_key_id}" if self.ctx.api_key_id else None,
+            )
+            raise
         if self.rate_limit_per_minute:
             await self.rate_limiter.check_rate_limit(
                 key=f"llm:{family}:{self.ctx.tenant_id}:{self.ctx.workspace_id}:{self.ctx.user_id}",
@@ -1385,7 +1440,15 @@ class LLMPolicyGateway(LLMPort):
         await self._check_daily_quota(key_suffix=family)
         await self._check_api_key_limits()
         if self.credit_guard:
-            await check_spend(self.credit_guard, operation=credit_operation, run_id=run_id)
+            try:
+                await check_spend(self.credit_guard, operation=credit_operation, run_id=run_id)
+            except BudgetExhaustedError as refused:
+                details = refused.details or {}
+                await self._decide(
+                    run_id, policy="budget", decision="deny", subject_ref=model,
+                    reason=str(details.get("reason") or "spent"), policy_ref=details.get("budget_id"),
+                )
+                raise
 
     def _check_model_allowed(self, model: str) -> None:
         allowed = self.ctx.allowed_models
@@ -1625,6 +1688,7 @@ class LLMPolicyGateway(LLMPort):
             error_message=error_message,
             error_details=error_details,
         )
+        await self._record_safety_decisions(run_id, step_id, model, safety_evidence)
         pricing = _with_runtime_identity(
             _chat_pricing(
                 route.pricing,
@@ -1834,6 +1898,7 @@ class LLMPolicyGateway(LLMPort):
                     error_message=error_message,
                     error_details=error_details,
                 )
+                await self._record_safety_decisions(run_id, step_id, model, safety_evidence)
                 pricing = _with_runtime_identity(
                     _chat_pricing(
                         route.pricing,
