@@ -32,8 +32,3 @@ export {
 } from './tbar'
 export { Workbench, WorkbenchPanel } from './workbench'
 export * from './icons'
-
-// Data-heavy building blocks reused from the shared Box suite (referenced,
-// not copied — the legacy tree keeps using the same source).
-export { BoxDataTable, BoxPagination, MetricStrip } from '@/components/box'
-export type { BoxDataTableColumn, MetricStripItem } from '@/components/box'

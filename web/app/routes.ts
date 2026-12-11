@@ -62,7 +62,6 @@ export default [
     // app/console, which is prototype-derived by definition, while still
     // rendering inside the shell, because the topbar bell links here.
     route('notifications', './system/notifications.tsx'),
-    route('_kitchen', './console/routes/kitchen.tsx'),
   ]),
 
   // Pre-rebuild paths the new information architecture renamed, plus the

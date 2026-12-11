@@ -231,13 +231,8 @@ describe('console v2 design system', () => {
     }
   })
 
-  it('builds the workbench template on the shared Box suite', () => {
-    const index = read('app/console/components/index.ts')
-
-    expect(index).toContain("from '@/components/box'")
-    expect(index).toContain('BoxDataTable')
-    expect(index).toContain('BoxPagination')
-    expect(index).toContain('MetricStrip')
+  it('exports the workbench template', () => {
+    expect(read('app/console/components/index.ts')).toContain("from './workbench'")
     expect(read('app/console/components/workbench.tsx')).toContain('Workbench')
   })
 
