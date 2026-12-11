@@ -14,6 +14,10 @@ record for operators.
 
 ### Added
 
+- Remote MCP servers are called in the stateless `2026-07-28` revision when
+  they speak it, with no handshake or session per call, and through an
+  `initialize` session otherwise; `protocol_version` in the plugin pins
+  either.
 - Gateway callers can be held to the functions they may offer a model. An
   API key's allowed tools may name client functions as `function:<name>`;
   a key that names any may declare only those in `tools`, and a request
@@ -384,6 +388,11 @@ record for operators.
 
 ### Security
 
+- SOIT pins the tools of remote MCP servers. The first call of a tool records
+  a fingerprint of its definition; a later call to a tool whose description,
+  schemas or annotations changed is refused as `mcp_tool_changed` and
+  audited as `security.mcp.tool_changed`, so a server cannot rewrite a
+  trusted tool unnoticed. Re-enabling the server trusts its current tools.
 - Egress policy now covers tool arguments addressed by any protocol, not only
   HTTP. A `wss://`, `ftp://`, `redis://`, `postgres://` or other `scheme://`
   value is decided on its host by the same allow and block lists, and one

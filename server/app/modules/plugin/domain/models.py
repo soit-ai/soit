@@ -113,6 +113,11 @@ class PluginRelease(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utc_now)
 
 
+MCP_TOOL_PINS_KEY = "tool_pins"
+"""Key of an installed MCP server's ``metadata_json`` holding the definitions
+its tools were trusted with: name to fingerprint and when it was pinned."""
+
+
 class PluginInstalledArtifact(SQLModel, table=True):
     """Artifact projected by a plugin installation."""
 

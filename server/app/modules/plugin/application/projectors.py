@@ -20,6 +20,7 @@ from app.kernel.registry.deps import get_registry
 from app.kernel.specs.validator import SpecValidator
 from app.modules.plugin.application.ports import PluginProjectionRepositoryPort
 from app.modules.plugin.domain.models import (
+    MCP_TOOL_PINS_KEY,
     Plugin,
     PluginInstallation,
     PluginInstalledArtifact,
@@ -174,6 +175,13 @@ class MCPServerProjector(BaseProjector):
         enabled: bool,
     ) -> None:
         await super().apply_enable(projection_ctx, artifact, enabled)
+        if enabled:
+            # Enabling is where an admin vouches for the server: the tool
+            # definitions it serves from now on are the ones trusted, so a
+            # tool that changed since its first call runs again.
+            metadata = dict(artifact.metadata_json or {})
+            if metadata.pop(MCP_TOOL_PINS_KEY, None) is not None:
+                artifact.metadata_json = metadata
 
     async def apply_uninstall(
         self,

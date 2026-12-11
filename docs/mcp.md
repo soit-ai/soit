@@ -142,6 +142,31 @@ publishes it for clients that discover their authorization that way.
 The production gateway (`docker/production/Caddyfile`) routes `/mcp` and the
 metadata paths to the API.
 
+## Calling other MCP servers
+
+A plugin may install a remote MCP server (`transport: streamable_http`), whose
+tools agents, workflows and callers of `/api/v1/tools` and `/mcp` then use
+through the tool gateway like any other.
+
+**Protocol.** SOIT calls a server in the stateless `2026-07-28` revision
+first: `tools/list` and `tools/call` as plain requests, each declaring the
+revision, with no handshake or session. A server that refuses the revision
+(an HTTP `400`, `404`, `405` or `406` to the first request, or error
+`-32022`) is called through an `initialize` session instead, and remembered
+as such for an hour. A server's `protocol_version` in the plugin may pin
+either: `2026-07-28` (no fallback) or `legacy` (always a session). The
+protocol used is in the tool step's metadata (`protocol`).
+
+**Tool pinning.** The first call of a tool records a fingerprint of its live
+definition: its name, title, description, input and output schemas and
+annotations. Every later call compares the server's current definition with
+it, and a tool that changed is refused before it runs (the step fails with
+`mcp_tool_changed`), with an audit event `security.mcp.tool_changed` naming
+both fingerprints. A server that rewrites a tool's description or widens its
+arguments after it was trusted cannot do so unnoticed. Disabling and
+re-enabling the server in **Plugins** trusts the definitions it serves from
+then on.
+
 ## Known limitations
 
 - Only tools are served: no resources, prompts, sampling or elicitation.
