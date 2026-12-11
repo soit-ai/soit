@@ -277,6 +277,16 @@ async def lifespan(app: FastAPI):
         except Exception as exc:
             _handle_startup_failure("usage aggregate reconciler", exc)
 
+    audit_chain_sealer = None
+    if outbox_service is not None:
+        try:
+            from app.infra.db.session import get_async_session_local
+            from app.kernel.observe.audit_chain import AuditChainSealer
+
+            audit_chain_sealer = AuditChainSealer(get_async_session_local())
+        except Exception as exc:
+            _handle_startup_failure("audit chain sealer", exc)
+
     response_interaction_worker = None
     if (
         runs_background
@@ -372,6 +382,14 @@ async def lifespan(app: FastAPI):
                 asyncio.create_task(
                     usage_reconciler.run_loop(
                         interval_seconds=float(app_settings.usage_reconcile_interval_seconds),
+                    )
+                )
+            )
+        if audit_chain_sealer is not None:
+            background_tasks.append(
+                asyncio.create_task(
+                    audit_chain_sealer.run_loop(
+                        interval_seconds=float(app_settings.audit_chain_seal_interval_seconds),
                     )
                 )
             )

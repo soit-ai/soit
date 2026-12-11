@@ -7,6 +7,8 @@ Security API routes (FastAPI).
 from datetime import datetime
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.permissions import (
     require_tenant_admin_ctx,
@@ -16,7 +18,9 @@ from app.api.v1.permissions import (
 from app.api.v1.security.dependencies import get_security_service
 from app.api.v1.security.handlers import SecurityHandlers
 from app.infra.db.pagination import PaginatedResponse
+from app.infra.db.session import get_async_db
 from app.kernel.contracts.context import RequestContext
+from app.kernel.observe.audit_chain import verify_tenant_chain
 from app.modules.security.application.schemas import (
     EgressBlockSummaryResponse,
     EgressPolicyAuditResponse,
@@ -203,3 +207,35 @@ async def update_workspace_limits(
     """Update workspace-level rate limits and quotas."""
     handlers = SecurityHandlers(service)
     return await handlers.update_workspace_usage_policy(ctx, data)
+
+
+class AuditChainBreakResponse(BaseModel):
+    seq: int
+    audit_id: str | None
+    reason: str
+
+
+class AuditChainResponse(BaseModel):
+    """The result of recomputing the tenant's audit hash chain."""
+
+    tenant_id: str
+    status: str
+    """``intact`` or ``broken``."""
+    algorithm: str
+    sealed: int
+    unsealed: int
+    """Rows the sealer has not reached yet."""
+    last_seq: int
+    last_hash: str
+    """The chain's tip, to record outside SOIT; empty when the chain is broken."""
+    first_break: AuditChainBreakResponse | None
+
+
+@router.get("/audit-chain", response_model=AuditChainResponse)
+async def verify_audit_chain(
+    ctx: RequestContext = Depends(require_tenant_admin_ctx),
+    db: AsyncSession = Depends(get_async_db),
+) -> AuditChainResponse:
+    """Recompute the tenant's audit hash chain and report where it first breaks."""
+    result = await verify_tenant_chain(db, ctx.tenant_id)
+    return AuditChainResponse.model_validate(result.as_dict())

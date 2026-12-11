@@ -30,8 +30,10 @@ RENAMED = {
     "event_outbox": {"id": "outbox_id", "payload_json": "payload", "headers_json": "headers"},
     "audit_events": {"id": "audit_id", "payload_json": "payload"},
 }
-# Columns that stay inside: delivery state of the outbox, not facts of the ledger.
+# Columns that stay inside: delivery state of the outbox, not facts of the ledger,
+# and the audit hash chain, which is computed over the record and so cannot be in it.
 INTERNAL = {
+    "audit_events": {"chain_seq", "chain_hash"},
     "event_outbox": {
         "available_at",
         "locked_at",

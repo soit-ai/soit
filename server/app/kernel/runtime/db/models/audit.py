@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Index
+from sqlalchemy import BigInteger, Index
 from sqlmodel import JSON, Column, Field, SQLModel
 
 from app.kernel.commons.ids import generate_ulid
@@ -21,6 +21,7 @@ class AuditEvent(SQLModel, table=True):
         Index("ix_audit_events_resource", "tenant_id", "workspace_id", "resource_type", "resource_id"),
         Index("ix_audit_events_event_type_created", "event_type", "created_at"),
         Index("ix_audit_events_scope_run_created", "tenant_id", "workspace_id", "run_id", "created_at"),
+        Index("ux_audit_events_tenant_chain_seq", "tenant_id", "chain_seq", unique=True),
     )
 
     id: str = Field(primary_key=True, default_factory=generate_ulid)
@@ -40,6 +41,10 @@ class AuditEvent(SQLModel, table=True):
     scope: str | None = Field(default=None, nullable=True, index=True)
     payload_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utc_now, index=True)
+    chain_seq: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
+    """Position in the tenant's audit hash chain; None until the sealer reaches the row."""
+    chain_hash: str | None = Field(default=None, max_length=64, nullable=True)
+    """SHA-256 of the previous row's chain_hash and this row's ledger record."""
 
     @property
     def created_by(self) -> str | None:

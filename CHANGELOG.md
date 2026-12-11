@@ -14,6 +14,13 @@ record for operators.
 
 ### Added
 
+- Each tenant's audit ledger is a hash chain. A sealer gives every new audit
+  row the next position in its tenant's chain and a SHA-256 over the
+  previous position's hash and the row's ledger record, and
+  `GET /api/v1/security/audit-chain` recomputes the chain for tenant admins,
+  reporting the tip and the first row changed or removed after sealing.
+  The sealer runs wherever the outbox dispatcher does
+  (`AUDIT_CHAIN_SEAL_INTERVAL_SECONDS`, default 60).
 - Run evidence bundles are signed. `manifest.sig` is the deployment's
   Ed25519 signature of `manifest.json` and `signing.json` names the key,
   which `GET /api/v1/runs/evidence/signing-key` publishes, so a reviewer

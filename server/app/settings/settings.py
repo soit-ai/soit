@@ -625,6 +625,10 @@ class Settings(BaseSettings):
     plugin_integrity_required: bool = False
     """Require digest verification for plugin package installs."""
 
+    audit_chain_seal_interval_seconds: float = 60.0
+    """Seconds between passes of the sealer that adds new audit rows to their
+    tenant's hash chain. Runs wherever the usage aggregate reconciler runs."""
+
     # Run evidence
     evidence_signing_key: str | None = None
     """Ed25519 private key that signs run evidence bundles: a PEM (PKCS#8) key

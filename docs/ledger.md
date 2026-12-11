@@ -208,6 +208,35 @@ never opened one) has no run to be listed with; the security audit events
 it. The run detail's governance matrix reads its egress row and its
 `policy_decisions` row from these records.
 
+## Audit hash chain
+
+Audit rows are never updated or deleted by SOIT, but whoever can write to
+the database could. Each tenant's audit rows therefore form a hash chain: a
+sealer (in the API process with the outbox dispatcher, in the
+`outbox-dispatcher` service, or in the lite profile's combined worker,
+every `AUDIT_CHAIN_SEAL_INTERVAL_SECONDS`, default 60) gives each new row
+the next `chain_seq` in its tenant's chain and a `chain_hash`:
+
+```
+chain_hash = sha256(previous chain_hash + "\n" + canonical JSON of the row's ledger record)
+```
+
+The first row follows 64 zeros; the canonical JSON is the audit record of
+this contract with sorted keys and no spaces. Sealers on several replicas
+take a per-tenant lock, so a tenant's chain has no gaps.
+
+```
+GET /api/v1/security/audit-chain
+```
+
+Recomputes the caller's tenant's chain (tenant admins) and returns `status`
+(`intact` or `broken`), the rows `sealed` and not yet `unsealed`, the tip
+(`last_seq`, `last_hash`) and, when broken, `first_break`: its `seq`, the
+`audit_id` and the `reason`, `hash_mismatch` (that row, or the chain before
+it, was changed) or `sequence_gap` (a row was removed). A chain cannot show
+that its newest rows were cut off: record the tip outside SOIT from time to
+time and check that later results extend it.
+
 ## Run evidence bundles
 
 ```
