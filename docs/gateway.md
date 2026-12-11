@@ -300,8 +300,18 @@ The same keys call the workspace's tools directly, with no agent in between:
 | `POST /api/v1/tools/{ref}/invoke` | `{"arguments": {...}}`, and optionally an `Idempotency-Key` header. |
 
 A call goes through the tool gateway SOIT's agents use: secrets referenced as
-`{"secret_id": "..."}` are injected there and never returned; egress policy,
-rate limits and budgets apply; the call is audited and costed. It is a run
+`{"secret_id": "..."}` are injected there and never returned, since a value
+the tool echoes back (a reflected header, an error that quotes its request)
+reads `[secret:<id>]` in the result, the run's record and any replay. Values
+shorter than four characters are not replaced. The result is inspected by
+content safety as content entering SOIT (credentials redacted by default, and
+refused with `403` when the deployment blocks them); the finding is recorded
+on the tool step. Egress policy, rate limits and budgets apply; the call is
+audited and costed. Arguments a SOIT agent's model writes may not reference a
+secret: such a call fails with `secret_reference_from_model` before it runs,
+since a model can be steered by anything in its prompt. Secrets reach tools
+through arguments a person configured, such as a workflow node's, or that an
+authenticated caller sends. It is a run
 with `mode=tool` and `source=gateway`, named in `x-soit-run-id`, which
 **Observe › Runs** shows, replays and exports like any other run, evidence
 bundle included.

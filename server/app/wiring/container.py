@@ -659,6 +659,8 @@ class Container:
             rate_limit_per_minute=ctx.tool_rate_limit_per_minute,
             daily_quota=ctx.tool_daily_quota,
             credit_guard=self.get_spend_guard(ctx, trace_writer),
+            content_safety=self.get_content_safety_port(ctx, trace_writer),
+            inspect_results=settings.content_safety_inspect_inbound,
         )
 
     def get_vector_port(

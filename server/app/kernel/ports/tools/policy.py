@@ -3,13 +3,19 @@
 Tool port policies: timeout/retry/rate-limit/audit/egress.
 """
 
+import json
 import math
 from typing import Any
 
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 
-from app.kernel.commons.errors import ForbiddenError, TimeoutError, ValidationError
+from app.kernel.commons.errors import (
+    ForbiddenError,
+    KernelError,
+    TimeoutError,
+    ValidationError,
+)
 from app.kernel.commons.ids import generate_ulid
 from app.kernel.commons.time import utc_now
 from app.kernel.contracts.context import RequestContext
@@ -28,6 +34,11 @@ from app.kernel.ports.common.policy import (
 )
 from app.kernel.ports.common.rate_limiter import RateLimiter
 from app.kernel.ports.common.spans import call_span
+from app.kernel.ports.safety.interface import (
+    ContentSafetyPort,
+    SafetyDecision,
+    SafetyDirection,
+)
 from app.kernel.ports.secrets.interface import SecretsPort
 from app.kernel.ports.storage.interface import StoragePort
 from app.kernel.ports.tools.interface import ToolPort, ToolResponse
@@ -45,6 +56,7 @@ from app.kernel.runtime.runs.tool_calls import (
 )
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.security.egress import check_egress_policy, iter_http_urls
+from app.kernel.security.secret_values import scrub_secret_values
 
 
 def _provider_from_tool_ref(tool_ref: str) -> str | None:
@@ -75,6 +87,8 @@ class ToolPolicyGateway(ToolPort):
         rate_limiter: RateLimiter | None = None,
         otel_tracer: Tracer | None = None,
         credit_guard: CreditGuard | None = None,
+        content_safety: ContentSafetyPort | None = None,
+        inspect_results: bool = True,
     ):
         """Initialize policy gateway.
 
@@ -88,6 +102,9 @@ class ToolPolicyGateway(ToolPort):
             rate_limit_per_minute: Optional rate limit per minute.
             daily_quota: Optional daily request quota.
             rate_limiter: Optional rate limiter instance.
+            content_safety: Optional content safety provider for results.
+            inspect_results: Whether a call's result is inspected as content
+                entering the runtime.
         """
         self.gateway = gateway
         self.ctx = ctx
@@ -102,6 +119,8 @@ class ToolPolicyGateway(ToolPort):
         self.rate_limiter = rate_limiter or RateLimiter()
         self.otel_tracer = otel_tracer or trace.get_tracer("soit.tools")
         self.credit_guard = credit_guard
+        self.content_safety = content_safety
+        self.inspect_results = inspect_results
 
     def register_builtin(self, tool_ref: str, ctx: RequestContext) -> bool:
         """Register a built-in tool through the wrapped gateway when supported."""
@@ -168,7 +187,8 @@ class ToolPolicyGateway(ToolPort):
             redacted["signing_policy_ref"] = signing_policy_ref
         return redacted
 
-    async def _resolve_secrets(self, value: Any) -> tuple[Any, Any]:
+    async def _resolve_secrets(self, value: Any, injected: dict[str, str]) -> tuple[Any, Any]:
+        """Resolve each reference, noting every injected value in ``injected``."""
         if isinstance(value, dict):
             if "secret_id" in value:
                 secret_id = value.get("secret_id")
@@ -177,11 +197,13 @@ class ToolPolicyGateway(ToolPort):
                 if not self.secrets_port:
                     raise ValidationError("Secrets port not configured for secret injection")
                 secret_value = await self.secrets_port.get_secret(secret_id=secret_id)
+                if isinstance(secret_value, str):
+                    injected[secret_value] = str(secret_id)
                 return secret_value, self._redacted_secret_payload(value)
             resolved: dict[str, Any] = {}
             redacted: dict[str, Any] = {}
             for key, item in value.items():
-                resolved_value, redacted_value = await self._resolve_secrets(item)
+                resolved_value, redacted_value = await self._resolve_secrets(item, injected)
                 resolved[key] = resolved_value
                 redacted[key] = redacted_value
             return resolved, redacted
@@ -189,7 +211,7 @@ class ToolPolicyGateway(ToolPort):
             resolved_list = []
             redacted_list = []
             for item in value:
-                resolved_item, redacted_item = await self._resolve_secrets(item)
+                resolved_item, redacted_item = await self._resolve_secrets(item, injected)
                 resolved_list.append(resolved_item)
                 redacted_list.append(redacted_item)
             return resolved_list, redacted_list
@@ -289,6 +311,76 @@ class ToolPolicyGateway(ToolPort):
             }
         }
 
+    @staticmethod
+    def _scrub_response(response: ToolResponse, injected: dict[str, str]) -> ToolResponse:
+        """The response with every value injected into the call replaced."""
+
+        if not injected:
+            return response
+        return ToolResponse(
+            result=scrub_secret_values(response.result, injected),
+            success=response.success,
+            error=scrub_secret_values(response.error, injected),
+            metadata=scrub_secret_values(response.metadata, injected),
+        )
+
+    async def _inspect_result(
+        self,
+        tool_ref: str,
+        response: ToolResponse,
+        evidence: list[dict[str, Any]],
+    ) -> ToolResponse:
+        """Judge what a call returned as content entering the runtime.
+
+        A tool's output is as untrusted as a retrieved document: a third-party
+        MCP server, a scraped page, an API answer. It is inspected as the text
+        it serialises to; a refusal raises, and a redaction replaces the
+        result (kept under ``redacted`` when the redacted text no longer
+        parses as JSON).
+        """
+
+        if self.content_safety is None or not self.inspect_results or not response.success:
+            return response
+        if response.result is None:
+            return response
+        if isinstance(response.result, str):
+            text = response.result
+        else:
+            text = json.dumps(response.result, ensure_ascii=False, sort_keys=True, default=str)
+        if not text:
+            return response
+        direction = SafetyDirection.INBOUND
+        verdict = await self.content_safety.inspect(text, direction=direction)
+        if verdict.findings:
+            evidence.append({**verdict.evidence(), "direction": direction.value, "subject": "tool_result"})
+        if verdict.decision is SafetyDecision.BLOCK:
+            raise ForbiddenError(
+                "Tool result refused by the content safety policy",
+                {
+                    "tool_ref": tool_ref,
+                    "direction": direction.value,
+                    "provider": verdict.provider,
+                    "categories": [finding.category for finding in verdict.findings],
+                    "reason": "tool_result_refused",
+                },
+            )
+        if verdict.decision is not SafetyDecision.REDACT or verdict.redacted_text is None:
+            return response
+        redacted_text = verdict.redacted_text
+        if isinstance(response.result, str):
+            result: Any = redacted_text
+        else:
+            try:
+                result = json.loads(redacted_text)
+            except ValueError:
+                result = {"redacted": redacted_text}
+        return ToolResponse(
+            result=result,
+            success=response.success,
+            error=response.error,
+            metadata=response.metadata,
+        )
+
     async def _admit(self, tool_ref: str, kwargs: dict[str, Any], declared: Any = None) -> None:
         """Spend the member's tool rate and the daily quota, and ask the spend guard."""
 
@@ -347,12 +439,25 @@ class ToolPolicyGateway(ToolPort):
         # The ToolSpec policy a caller already resolved (the invocation
         # service has it from the catalog); prices the call without a lookup.
         declared_policy = kwargs.pop("tool_policy", None)
+        # Arguments a model wrote, as opposed to ones a person configured or
+        # an authenticated caller sent.
+        arguments_from_model = bool(kwargs.pop("arguments_from_model", False))
         if not self.ctx.may_invoke_tool(tool_ref):
             # Checked before anything is claimed or recorded: a key limited to
             # other tools reaches none of this one, from any entry.
             raise ForbiddenError(
                 "This API key may not invoke this tool",
                 {"param": "tool_ref", "tool_ref": tool_ref, "reason": "tool_not_allowed"},
+            )
+        contains_secret_reference = self._contains_secret_id(parameters)
+        if contains_secret_reference and arguments_from_model:
+            # A model chooses its arguments from its prompt, which documents,
+            # web pages and tool results reach: one that may name a secret can
+            # be talked into sending any secret of the workspace anywhere the
+            # tool reaches.
+            raise ForbiddenError(
+                "A model may not reference a secret in a tool call",
+                {"param": "parameters", "tool_ref": tool_ref, "reason": "secret_reference_from_model"},
             )
         step = None
         tool_execution_service = None
@@ -361,10 +466,14 @@ class ToolPolicyGateway(ToolPort):
         timeout_seconds = float(kwargs.get("timeout_s") or self.timeout_seconds)
         redacted_parameters = parameters
         resolved_parameters = parameters
-        if self._contains_secret_id(parameters):
+        injected: dict[str, str] = {}
+        if contains_secret_reference:
             if not self.secrets_port:
                 raise ValidationError("Secrets port not configured for secret injection")
-            resolved_parameters, redacted_parameters = await self._resolve_secrets(parameters)
+            resolved_parameters, redacted_parameters = await self._resolve_secrets(
+                parameters, injected
+            )
+        safety_evidence: list[dict[str, Any]] = []
         if self.trace_writer:
             run_id = resolve_run_id(kwargs, self.ctx)
             if not run_id:
@@ -479,6 +588,9 @@ class ToolPolicyGateway(ToolPort):
                     wait_max=5,
                 )
                 span.set_attribute("soit.tool.success", response.success)
+            # Replaced before anything records, caches or returns the response.
+            response = self._scrub_response(response, injected)
+            response = await self._inspect_result(tool_ref, response, safety_evidence)
             egress_decision = self._egress_decision(tool_ref, redacted_parameters, success=response.success)
 
             # Audit log
@@ -521,6 +633,7 @@ class ToolPolicyGateway(ToolPort):
                     # A tool's own metadata can carry its output (an MCP
                     # tool's content); a content-free step keeps its ids only.
                     **capture.identifiers(response.metadata or {}),
+                    **({"content_safety": safety_evidence} if safety_evidence else {}),
                 }
                 tool_error_details = None
                 if not response.success:
@@ -561,6 +674,16 @@ class ToolPolicyGateway(ToolPort):
         except Exception as e:
             # Recorded as what the tool raised, not the retry wrapper around it.
             cause = unwrap_retry_error(e)
+            scrubbed_message = scrub_secret_values(str(cause), injected)
+            sanitized: KernelError | None = None
+            if scrubbed_message != str(cause):
+                # The error quotes a value the call was sent; neither the
+                # record nor the caller sees it.
+                e = cause = sanitized = KernelError(
+                    "TOOL_ERROR",
+                    scrubbed_message,
+                    {"tool_ref": tool_ref, "error_type": type(cause).__name__},
+                )
             if step and self.trace_writer:
                 try:
                     await log_gateway_request(
@@ -599,4 +722,6 @@ class ToolPolicyGateway(ToolPort):
                 )
             if tool_execution_service and tool_execution_claim:
                 await tool_execution_service.fail(tool_execution_claim.record.id, e)
+            if sanitized is not None:
+                raise sanitized from None
             raise

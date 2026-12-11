@@ -31,7 +31,9 @@ class AgentExecutor:
         """Execute tool call.
 
         ``tool_policy`` is the policy the agent resolved for the tool from the
-        workspace catalog; the tool gateway prices the call from it.
+        workspace catalog; the tool gateway prices the call from it. The
+        arguments are the model's, so the gateway refuses any secret
+        reference among them.
         """
         extra: dict[str, Any] = {"tool_policy": tool_policy} if tool_policy is not None else {}
         return await self.tool_port.invoke(
@@ -45,5 +47,6 @@ class AgentExecutor:
             lease_owner=lease_owner,
             ctx=ctx,
             strict_registry=True,
+            arguments_from_model=True,
             **extra,
         )

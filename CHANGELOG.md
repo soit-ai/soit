@@ -376,6 +376,14 @@ record for operators.
 
 ### Security
 
+- A tool call no longer hands back the secrets it was sent. A value the
+  gateway injected from `{"secret_id": "..."}` and the tool echoed (a
+  reflected header, an error quoting its request) reads `[secret:<id>]` in
+  the result, the run's record and every replay. Arguments an agent's model
+  writes may not reference a secret at all; such a call fails with
+  `secret_reference_from_model`. Tool results, MCP servers' included, are
+  now inspected by content safety as inbound content: credentials are
+  redacted by default, and the finding is recorded on the tool step.
 - Production refuses a dev-mode Vault. The settings refuse the bundled dev
   server's root token (`soit-vault-root`), and the API and every worker ask
   Vault's unauthenticated `sys/seal-status` at startup: a server that keeps
