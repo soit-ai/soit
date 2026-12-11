@@ -44,14 +44,21 @@ async def test_the_policy_is_a_workspace_admins_call(async_client, async_db, ctx
     assert developer.status_code == 400
 
     admin = await _patch(
-        async_client, ctx, {"unpriced_call_policy": "refuse_when_budgeted"}, tenant_role=None, workspace_role="Admin"
+        async_client, ctx, {"unpriced_call_policy": "refuse"}, tenant_role=None, workspace_role="Admin"
     )
     assert admin.status_code == 200
-    assert admin.json()["data"]["unpriced_call_policy"] == "refuse_when_budgeted"
+    assert admin.json()["data"]["unpriced_call_policy"] == "refuse"
 
+    # Allowing is a choice the workspace keeps, not the default.
     allowed = await _patch(async_client, ctx, {"unpriced_call_policy": "allow"}, workspace_role="Admin")
     assert allowed.json()["data"]["unpriced_call_policy"] == "allow"
     stored = await async_db.get(Workspace, ctx.workspace_id)
+    await async_db.refresh(stored)
+    assert stored.unpriced_call_policy == "allow"
+
+    # Unset, it is refused while a hard-stop budget applies.
+    reset = await _patch(async_client, ctx, {"unpriced_call_policy": None}, workspace_role="Admin")
+    assert reset.json()["data"]["unpriced_call_policy"] == "refuse_when_budgeted"
     await async_db.refresh(stored)
     assert stored.unpriced_call_policy is None
 
@@ -65,7 +72,7 @@ async def test_a_workspace_that_refuses_unpriced_calls_answers_each_gateway_in_i
 ) -> None:
     await _workspace(async_db, ctx)
 
-    # The test model has no price: allowed until the workspace says otherwise.
+    # The test model has no price: with no hard-stop budget, the default lets it through.
     assert (await async_client.post("/v1/chat/completions", json=CHAT)).status_code == 200
 
     await _patch(async_client, ctx, {"unpriced_call_policy": "refuse"}, workspace_role="Admin")
@@ -86,3 +93,32 @@ async def test_a_workspace_that_refuses_unpriced_calls_answers_each_gateway_in_i
 
     platform = await async_client.post("/v1/chat/completions", json={**CHAT, "stream": True})
     assert platform.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_by_default_a_hard_stop_budget_is_not_passed_by_calls_it_cannot_count(
+    async_client, async_db, ctx
+) -> None:
+    from decimal import Decimal
+
+    from app.modules.billing.domain.models import Budget
+
+    await _workspace(async_db, ctx)
+    async_db.add(
+        Budget(
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            name="monthly",
+            amount=Decimal("10"),
+            currency="USD",
+            created_by=ctx.user_id,
+        )
+    )
+    await async_db.commit()
+
+    refused = await async_client.post("/v1/chat/completions", json=CHAT)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "pricing_not_configured"
+
+    await _patch(async_client, ctx, {"unpriced_call_policy": "allow"}, workspace_role="Admin")
+    assert (await async_client.post("/v1/chat/completions", json=CHAT)).status_code == 200

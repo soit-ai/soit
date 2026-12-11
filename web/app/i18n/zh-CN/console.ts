@@ -365,7 +365,7 @@ const translation = {
       piiSaved: '个人数据处理设置已保存',
       unpriced: '未定价的调用',
       unpricedHint:
-        '未配置价格的模型或工具在记录时不含金额，因此不会计入任何预算。如需保持本地模型可调用，请为其显式设置零价格。',
+        '未配置价格的模型或工具在记录时不含金额，因此不会计入任何预算。默认情况下，存在硬性停止预算时此类调用会被拒绝。如需保持本地模型可调用，请为其显式设置零价格。',
       unpricedAllow: '允许',
       unpricedRefuseWhenBudgeted: '存在硬性停止预算时拒绝',
       unpricedRefuse: '始终拒绝',

@@ -6,7 +6,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.infra.db.session import get_async_session_local
-from app.modules.identity.domain.models import Workspace
+from app.modules.identity.domain.models import DEFAULT_UNPRICED_CALL_POLICY, Workspace
 
 
 async def workspace_pii_actions(
@@ -82,4 +82,4 @@ async def workspace_unpriced_call_policy(
     finally:
         if db is None:
             await session.close()
-    return policy or "allow"
+    return policy or DEFAULT_UNPRICED_CALL_POLICY

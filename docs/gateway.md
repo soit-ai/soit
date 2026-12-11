@@ -428,9 +428,11 @@ remainder, percentage and forecast for the current period.
 - A call to a model or tool with no price configured is recorded without an
   amount, so no budget counts it. The workspace setting **Calls with no
   price** (`unpriced_call_policy` on `PATCH /api/v1/workspaces/{id}`,
-  workspace admins) decides what such a call does: `allow` (the default),
-  `refuse_when_budgeted` (refused while a hard-stop budget applies to the
-  call) or `refuse`. A refused call is answered `403` (`permission_error`,
+  workspace admins) decides what such a call does: `allow`,
+  `refuse_when_budgeted` (the default: refused while a hard-stop budget
+  applies to the call, so a hard stop is never passed by calls it cannot
+  count) or `refuse`. A workspace with no hard-stop budget is unaffected by
+  the default. A refused call is answered `403` (`permission_error`,
   code `pricing_not_configured`) naming the model or tool, before the
   provider or the tool is called, and written to the audit ledger as
   `billing.unpriced.blocked`. A virtual model moves on to a priced target.

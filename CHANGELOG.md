@@ -81,6 +81,14 @@ record for operators.
 
 ### Changed
 
+- **Breaking:** a call to a model or tool with no price configured is now
+  refused by default while a hard-stop budget applies to it
+  (`unpriced_call_policy` defaults to `refuse_when_budgeted`), since such a
+  call counts against no budget and would otherwise pass a hard stop
+  unseen. Workspaces with no hard-stop budget are unaffected. `allow` is
+  now stored as an explicit choice; workspaces that relied on the old
+  default and want it back set **Calls with no price** to `allow`, or give
+  their local models an explicit zero price.
 - A Community deployment is one organization (`SINGLE_ORGANIZATION=true`,
   the default). The first account founds it; every later sign-up joins it as
   a member with a personal workspace of its own, where each used to found a

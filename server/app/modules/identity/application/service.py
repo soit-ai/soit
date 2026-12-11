@@ -73,6 +73,7 @@ from app.modules.identity.application.schemas import (
 )
 from app.modules.identity.application.sign_in_throttle import SignInThrottle
 from app.modules.identity.domain.models import (
+    DEFAULT_UNPRICED_CALL_POLICY,
     AccountDeletionRequest,
     ApiKey,
     IdentityToken,
@@ -1757,7 +1758,7 @@ class IdentityService:
 
     @staticmethod
     def _apply_unpriced_call_policy(workspace: Workspace, data: WorkspaceUpdate, ctx: RequestContext) -> None:
-        """Set what calls with no price do here; allow is stored as None.
+        """Set what calls with no price do here; null restores the default.
 
         Whether to allow spending no budget can see is a governance decision,
         the same bar as changing the budgets themselves.
@@ -1767,7 +1768,7 @@ class IdentityService:
         if not (ctx.can_govern() or ctx.is_tenant_admin()):
             raise ValidationError("Workspace admin role required to change how unpriced calls are handled")
         policy = data.unpriced_call_policy
-        workspace.unpriced_call_policy = None if policy in (None, "allow") else policy
+        workspace.unpriced_call_policy = None if policy in (None, DEFAULT_UNPRICED_CALL_POLICY) else policy
 
     @staticmethod
     def _apply_self_approval(workspace: Workspace, data: WorkspaceUpdate, ctx: RequestContext) -> None:

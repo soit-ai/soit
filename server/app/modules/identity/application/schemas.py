@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.kernel.identity.api_key_scopes import unknown_scopes
+from app.modules.identity.domain.models import DEFAULT_UNPRICED_CALL_POLICY
 
 
 # Request schemas
@@ -117,7 +118,7 @@ class WorkspaceUpdate(BaseModel):
         None,
         description=(
             "What a model or tool call with no price configured does here; it would "
-            "count against no budget. null allows it"
+            "count against no budget. null restores the default, refuse_when_budgeted"
         ),
     )
     forbid_self_approval: bool | None = Field(
@@ -172,7 +173,7 @@ class WorkspaceResponse(BaseModel):
     pii_action_outbound: str | None = None
     pii_action_default: str | None = None
     """The deployment's PII action, which a null override follows."""
-    unpriced_call_policy: str = "allow"
+    unpriced_call_policy: str = DEFAULT_UNPRICED_CALL_POLICY
     forbid_self_approval: bool = False
     created_at: datetime
 

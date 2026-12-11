@@ -26,6 +26,7 @@ from app.kernel.commons.errors import (
 from app.kernel.contracts.context import RequestContext
 from app.middleware.auth import get_current_context
 from app.modules.identity.application.schemas import (
+    DEFAULT_UNPRICED_CALL_POLICY,
     AccountDeletionRequestCreate,
     AccountDeletionRequestResponse,
     ApiKeyCreate,
@@ -340,7 +341,9 @@ def _workspace_response(workspace: Any) -> WorkspaceResponse:
         pii_action_inbound=getattr(workspace, "pii_action_inbound", None),
         pii_action_outbound=getattr(workspace, "pii_action_outbound", None),
         pii_action_default=settings.content_safety_pii_action,
-        unpriced_call_policy=getattr(workspace, "unpriced_call_policy", None) or "allow",
+        unpriced_call_policy=(
+            getattr(workspace, "unpriced_call_policy", None) or DEFAULT_UNPRICED_CALL_POLICY
+        ),
         forbid_self_approval=bool(getattr(workspace, "forbid_self_approval", None)),
         created_at=workspace.created_at,
     )

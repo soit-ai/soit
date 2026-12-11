@@ -259,7 +259,7 @@ export function SecurityPane() {
           className="input"
           style={{ maxWidth: 280 }}
           aria-label={t('console.settings.securityPane.unpriced')}
-          value={workspaceQuery.data?.unpriced_call_policy ?? 'allow'}
+          value={workspaceQuery.data?.unpriced_call_policy ?? 'refuse_when_budgeted'}
           disabled={!workspaceQuery.data || unpricedMutation.isPending}
           onChange={(event) => unpricedMutation.mutate(event.target.value as UnpricedCallPolicy)}
         >

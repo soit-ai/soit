@@ -134,6 +134,11 @@ class Tenant(SQLModel, table=True):
     """Last update timestamp."""
 
 
+DEFAULT_UNPRICED_CALL_POLICY = "refuse_when_budgeted"
+"""What a call with no price does in a workspace that has not chosen: a hard-stop
+budget would otherwise be passed by every call it cannot count."""
+
+
 class Workspace(SQLModel, table=True):
     """Workspace model - workspace within a tenant."""
 
@@ -203,9 +208,9 @@ class Workspace(SQLModel, table=True):
     tool arguments."""
 
     unpriced_call_policy: str | None = Field(default=None, nullable=True)
-    """What a model or tool call with no price configured does here: ``allow``
-    (None), ``refuse_when_budgeted`` while a hard-stop budget applies, or
-    ``refuse``. An unpriced call counts against no budget."""
+    """What a model or tool call with no price configured does here: ``allow``,
+    ``refuse_when_budgeted`` while a hard-stop budget applies (None, the
+    default), or ``refuse``. An unpriced call counts against no budget."""
 
     forbid_self_approval: bool | None = Field(default=None, nullable=True)
     """When true, whoever opened an approval request cannot approve it; they

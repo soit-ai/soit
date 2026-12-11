@@ -363,7 +363,7 @@ const translation = {
       piiSaved: 'Personal data handling saved',
       unpriced: 'Calls with no price',
       unpricedHint:
-        'A model or tool with no price configured is recorded without an amount, so no budget counts it. Give a local model an explicit zero price to keep it callable.',
+        'A model or tool with no price configured is recorded without an amount, so no budget counts it. By default such a call is refused while a hard-stop budget applies. Give a local model an explicit zero price to keep it callable.',
       unpricedAllow: 'allow them',
       unpricedRefuseWhenBudgeted: 'refuse them while a hard-stop budget applies',
       unpricedRefuse: 'always refuse them',
