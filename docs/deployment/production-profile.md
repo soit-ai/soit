@@ -51,10 +51,14 @@ A dev-mode Vault keeps its data in memory and unseals itself with a fixed root
 token, so it loses every secret on restart. Production refuses one. The
 settings refuse the bundled dev server's root token (`soit-vault-root`), and
 at startup the API and every worker ask Vault's `sys/seal-status`, which
-needs no token, what storage it runs on: a server reporting `inmem` (a dev
-server, whatever its token), or a Vault that cannot be reached, stops the
-process before it serves. Point `VAULT_URL` at a server with persistent
-storage (`raft`, `file`, `consul` and the like).
+needs no token, what storage it runs on and whether it is ready: a server
+reporting `inmem` (a dev server, whatever its token), one not yet
+initialized or still sealed, or a Vault that cannot be reached, stops the
+process before it serves, with the reason in the log. Point `VAULT_URL` at
+a server with persistent storage (`raft`, `file`, `consul` and the like),
+and initialize and unseal it before starting SOIT. With auto-unseal, a
+process that starts before Vault has unsealed itself exits, and its restart
+policy brings it back once Vault is ready.
 
 `ACCESS_TOKEN_EXPIRE_MINUTES` (default 30) is not the session length. Clients
 renew silently against `POST /refresh`, so this value is the worst case delay

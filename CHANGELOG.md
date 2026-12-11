@@ -379,8 +379,9 @@ record for operators.
 - Production refuses a dev-mode Vault. The settings refuse the bundled dev
   server's root token (`soit-vault-root`), and the API and every worker ask
   Vault's unauthenticated `sys/seal-status` at startup: a server that keeps
-  values in memory (`inmem`, any dev server, whatever its token) or one that
-  cannot be reached stops the process before it serves. The knowledge ingest
+  values in memory (`inmem`, any dev server, whatever its token), one that is
+  not initialized or still sealed, or one that cannot be reached stops the
+  process before it serves, rather than at the first secret it touches. The knowledge ingest
   and schedule workers now also run the production settings check, which
   they skipped.
 - Content safety judges the tool calls a model makes, not only its text. A

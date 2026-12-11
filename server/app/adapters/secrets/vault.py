@@ -3,6 +3,7 @@
 Vault secrets gateway adapter implementation.
 """
 
+from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
@@ -13,16 +14,31 @@ from app.kernel.ports.secrets.interface import SecretLocator, SecretValueStore
 from app.settings.settings import settings
 
 
-def read_storage_type(url: str, *, timeout: float = 5.0) -> str | None:
-    """The storage backend the Vault server at ``url`` reports, if it says.
+@dataclass(frozen=True)
+class VaultServerStatus:
+    """What a Vault server says about itself before any token is checked.
 
-    ``sys/seal-status`` answers without a token. A dev-mode server reports
-    ``inmem``; one with persistent storage names it (``raft``, ``file``,
-    ``consul`` and so on).
+    Each field is None when the server's answer leaves it out.
     """
+
+    storage_type: str | None
+    """``inmem`` for a dev-mode server; otherwise ``raft``, ``file``, ``consul``..."""
+    initialized: bool | None
+    sealed: bool | None
+
+
+def read_server_status(url: str, *, timeout: float = 5.0) -> VaultServerStatus:
+    """Ask the Vault server at ``url`` for its ``sys/seal-status``, which needs no token."""
     status = hvac.Client(url=url, timeout=timeout).sys.read_seal_status()
-    value = status.get("storage_type") if isinstance(status, dict) else None
-    return str(value) if value else None
+    data: dict[str, Any] = status if isinstance(status, dict) else {}
+    storage = data.get("storage_type")
+    initialized = data.get("initialized")
+    sealed = data.get("sealed")
+    return VaultServerStatus(
+        storage_type=str(storage) if storage else None,
+        initialized=initialized if isinstance(initialized, bool) else None,
+        sealed=sealed if isinstance(sealed, bool) else None,
+    )
 
 
 class VaultSecretValueStore(SecretValueStore):
