@@ -37,13 +37,8 @@ _TERMINAL_STATUSES = frozenset(
 
 
 def _system_context(task: Task) -> RequestContext:
-    return RequestContext(
-        tenant_id=task.tenant_id,
-        workspace_id=task.workspace_id,
-        user_id=task.created_by or "system",
-        tenant_role="Owner",
-        workspace_role="Owner",
-    )
+    # Records the refused retry on the task; nothing runs, so no role is held.
+    return RequestContext.system(task.tenant_id, task.workspace_id, on_behalf_of=task.created_by)
 
 
 async def _refuse_retry(db: AsyncSession, task: Task) -> None:

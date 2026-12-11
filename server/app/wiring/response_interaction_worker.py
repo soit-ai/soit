@@ -19,7 +19,7 @@ from app.auth.stored_context import (
     build_stored_context_admission,
 )
 from app.infra.db.session import get_async_session_local
-from app.kernel.commons.errors import ConflictError
+from app.kernel.commons.errors import ConflictError, ValidationError
 from app.kernel.commons.time import utc_now
 from app.kernel.contracts.context import RequestContext
 from app.kernel.observe import metrics
@@ -216,8 +216,20 @@ class GlobalResponseInteractionWorker:
 
     @staticmethod
     def _context(interaction: ResponseInteraction) -> RequestContext:
+        """Whose work this is, as recorded when it was accepted.
+
+        A record without a context fails with ``request_context_missing``:
+        nothing runs as nobody in particular.
+        """
         data = dict(interaction.request_context_json or {})
         return RequestContext.from_json(data)
+
+    @classmethod
+    def _stored_context(cls, interaction: ResponseInteraction) -> RequestContext | None:
+        try:
+            return cls._context(interaction)
+        except ValidationError:
+            return None
 
     async def _terminalize_orphan(
         self,
@@ -602,12 +614,9 @@ class GlobalResponseInteractionWorker:
                         "waiting_approval",
                     }
                 ):
-                    if current.response_id:
-                        await self._terminalize_orphan(
-                            db,
-                            current,
-                            self._context(current),
-                        )
+                    orphan_ctx = self._stored_context(current) if current.response_id else None
+                    if orphan_ctx is not None:
+                        await self._terminalize_orphan(db, current, orphan_ctx)
                     else:
                         current.status = "failed"
                         current.lease_owner = None

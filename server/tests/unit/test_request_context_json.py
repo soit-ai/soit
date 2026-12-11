@@ -40,3 +40,37 @@ def test_fields_written_by_a_newer_release_are_ignored() -> None:
     )
 
     assert (restored.tenant_id, restored.workspace_id, restored.user_id) == ("t", "w", "u")
+
+
+def test_a_record_without_a_context_says_so_instead_of_failing_obscurely() -> None:
+    import pytest
+
+    from app.kernel.commons.errors import ValidationError
+
+    for stored in ({}, {"tenant_id": "t", "workspace_id": "w"}, {"tenant_id": "t", "user_id": "u"}):
+        with pytest.raises(ValidationError) as refused:
+            RequestContext.from_json(stored)
+        assert refused.value.details["reason"] == "request_context_missing"
+
+
+def test_the_bookkeeping_context_holds_no_role() -> None:
+    ctx = RequestContext.system("t", "w", on_behalf_of="usr_1")
+
+    assert (ctx.user_id, ctx.principal_kind) == ("usr_1", "system")
+    assert ctx.tenant_role is None and ctx.workspace_role is None
+    assert not ctx.can_govern() and not ctx.is_tenant_admin()
+    assert RequestContext.system("t", "w").user_id == "system"
+
+
+def test_a_task_with_no_stored_context_is_moved_by_the_bookkeeping_context() -> None:
+    from types import SimpleNamespace
+
+    from app.kernel.runtime.tasks import on_task_outbox
+    from app.wiring import task_drivers
+
+    task = SimpleNamespace(tenant_id="t", workspace_id="w", created_by="usr_1")
+    snapshot = SimpleNamespace(request_context_json={})
+
+    for ctx in (task_drivers._context(task, snapshot), on_task_outbox._system_context(task)):  # type: ignore[arg-type]
+        assert ctx.principal_kind == "system"
+        assert ctx.workspace_role is None and ctx.tenant_role is None

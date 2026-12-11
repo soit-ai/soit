@@ -68,13 +68,8 @@ def _context(task: Task, snapshot: ResponseInteraction) -> RequestContext:
     stored = dict(snapshot.request_context_json or {})
     if stored:
         return RequestContext.from_json(stored)
-    return RequestContext(
-        tenant_id=task.tenant_id,
-        workspace_id=task.workspace_id,
-        user_id=task.created_by or "system",
-        tenant_role="Owner",
-        workspace_role="Owner",
-    )
+    # Only the task's own record moves under this context; it holds no role.
+    return RequestContext.system(task.tenant_id, task.workspace_id, on_behalf_of=task.created_by)
 
 
 async def _fail(db: AsyncSession, task: Task, *, error_code: str, message: str) -> None:

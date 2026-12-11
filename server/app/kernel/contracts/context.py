@@ -11,6 +11,12 @@ from typing import Any, ClassVar
 from app.kernel.commons.errors import ValidationError
 
 FUNCTION_REF_PREFIX = "function:"
+
+SYSTEM_PRINCIPAL_KIND = "system"
+"""``principal_kind`` of the runtime's own bookkeeping, which holds no role."""
+
+SYSTEM_USER_ID = "system"
+"""The actor of bookkeeping no user is behind."""
 """Prefix of the entries in a credential's tool list that name client functions.
 
 A gateway caller declares functions of its own (a shell, a file editor) for
@@ -131,7 +137,8 @@ class RequestContext:
     """Tool refs the credential may invoke; None allows every tool."""
 
     principal_kind: str | None = None
-    """`service_principal` when a key issued to one authenticated the call."""
+    """`service_principal` when a key issued to one authenticated the call;
+    `system` for the runtime's own bookkeeping (:meth:`system`)."""
 
     session_id: str | None = None
     """The caller's own session this call belongs to, when it names one.
@@ -182,11 +189,43 @@ class RequestContext:
         """
         known = {field.name for field in fields(cls)}
         values: dict[str, Any] = {key: value for key, value in data.items() if key in known}
+        missing = [name for name in ("tenant_id", "user_id") if not values.get(name)]
+        if "workspace_id" not in values:
+            missing.append("workspace_id")
+        if missing:
+            # A record without one cannot say whose work it is; nothing may
+            # run, or be decided, as nobody in particular.
+            raise ValidationError(
+                "The stored request context does not name its tenant and user",
+                {"reason": "request_context_missing", "missing": missing},
+            )
         for name in cls._SET_FIELDS:
             items = values.get(name)
             if items is not None:
                 values[name] = frozenset(str(item) for item in items)
         return cls(**values)
+
+    @classmethod
+    def system(
+        cls,
+        tenant_id: str,
+        workspace_id: str,
+        *,
+        on_behalf_of: str | None = None,
+    ) -> "RequestContext":
+        """A context for the runtime's own bookkeeping in one workspace.
+
+        It holds no role and no scope: it moves records the runtime owns
+        (a task's status, its events), and every permission check refuses it.
+        ``on_behalf_of`` keeps the user the bookkeeping concerns as the actor
+        it is attributed to.
+        """
+        return cls(
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            user_id=on_behalf_of or SYSTEM_USER_ID,
+            principal_kind=SYSTEM_PRINCIPAL_KIND,
+        )
 
     def may_invoke_tool(self, tool_ref: str) -> bool:
         """Return whether the credential permits invoking this tool."""
