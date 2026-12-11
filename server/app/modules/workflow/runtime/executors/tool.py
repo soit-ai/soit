@@ -12,6 +12,8 @@ from app.kernel.runtime.db.models.runs import RunStep
 from app.kernel.runtime.runs.tool_calls import (
     RuntimeToolExecutionService,
     ToolExecutionCommand,
+)
+from app.kernel.runtime.runs.tool_payloads import (
     summarize_parameters,
     summarize_tool_payload,
 )

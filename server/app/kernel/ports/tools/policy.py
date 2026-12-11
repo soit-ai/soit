@@ -54,6 +54,8 @@ from app.kernel.runtime.runs.content_capture import writer_capture
 from app.kernel.runtime.runs.tool_calls import (
     RuntimeToolExecutionService,
     ToolExecutionCommand,
+)
+from app.kernel.runtime.runs.tool_payloads import (
     summarize_parameters,
     summarize_tool_payload,
 )

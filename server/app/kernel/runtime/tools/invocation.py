@@ -90,6 +90,8 @@ from app.kernel.runtime.runs.tool_calls import (
     RuntimeToolExecutionService,
     ToolCallInFlightError,
     ToolExecutionCommand,
+)
+from app.kernel.runtime.runs.tool_payloads import (
     canonical_request_hash,
     summarize_parameters,
     summarize_tool_payload,

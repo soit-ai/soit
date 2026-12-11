@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -26,86 +25,12 @@ from app.kernel.runtime.runs.content_capture import (
     writer_capture,
 )
 from app.kernel.runtime.runs.knowledge_redaction import redact_knowledge
-from app.kernel.runtime.runs.writer import TraceWriter
-
-_SENSITIVE_KEYS = frozenset(
-    {
-        "api_key",
-        "apikey",
-        "access_token",
-        "authorization",
-        "client_secret",
-        "cookie",
-        "credential",
-        "password",
-        "private_key",
-        "refresh_token",
-        "secret",
-        "secret_access_key",
-        "session_token",
-        "token",
-        "x_api_key",
-    }
+from app.kernel.runtime.runs.tool_payloads import (
+    canonical_request_hash,
+    json_payload,
+    summarize_parameters,
 )
-
-
-def _normalized_parameter_key(value: Any) -> str:
-    with_word_boundaries = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(value))
-    return re.sub(r"[^a-z0-9]+", "_", with_word_boundaries.lower()).strip("_")
-
-
-def _json_payload(value: Any) -> Any:
-    return json.loads(json.dumps(value, ensure_ascii=False, default=str))
-
-
-def canonical_request_hash(value: Any) -> str:
-    payload = json.dumps(value or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _redact_tool_payload(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {
-            str(key): (
-                "[REDACTED]"
-                if _normalized_parameter_key(key) in _SENSITIVE_KEYS
-                and not (
-                    isinstance(child, dict)
-                    and isinstance(child.get("secret_id"), str)
-                )
-                else _redact_tool_payload(child)
-            )
-            for key, child in value.items()
-        }
-    if isinstance(value, list):
-        return [_redact_tool_payload(child) for child in value]
-    return _json_payload(value)
-
-
-def summarize_tool_payload(value: Any) -> Any:
-    """Return a redacted, size-bounded representation for persisted tool data."""
-
-    redacted = _redact_tool_payload(value)
-    encoded = json.dumps(redacted, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
-    if len(encoded) <= 8192:
-        return redacted
-    return {
-        "truncated": True,
-        "size_bytes": len(encoded),
-        "payload_hash": canonical_request_hash(value),
-    }
-
-
-def summarize_parameters(value: dict[str, Any]) -> dict[str, Any]:
-    summary = summarize_tool_payload(value)
-    if not isinstance(summary, dict) or not summary.get("truncated"):
-        return summary if isinstance(summary, dict) else {"value": summary}
-    return {
-        "truncated": True,
-        "size_bytes": summary["size_bytes"],
-        "request_hash": summary["payload_hash"],
-        "argument_names": sorted(str(key) for key in value),
-    }
+from app.kernel.runtime.runs.writer import TraceWriter
 
 
 def _aware_utc(value: datetime) -> datetime:
@@ -585,8 +510,8 @@ class RuntimeToolExecutionService:
         now = utc_now()
         record.status = "succeeded" if response.success else "failed"
         capture = await self._capture()
-        result = _json_payload(response.result)
-        metadata = _json_payload(response.metadata)
+        result = json_payload(response.result)
+        metadata = json_payload(response.metadata)
         if not capture.keeps_content:
             # Kept: that the call returned something, and the ids a child run
             # is found by. Withheld: what it returned, so nothing large is

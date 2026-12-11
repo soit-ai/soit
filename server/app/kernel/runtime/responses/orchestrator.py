@@ -30,6 +30,8 @@ from app.kernel.runtime.responses.service import ResponseService
 from app.kernel.runtime.runs.tool_calls import (
     RuntimeToolExecutionService,
     ToolExecutionCommand,
+)
+from app.kernel.runtime.runs.tool_payloads import (
     summarize_parameters,
     summarize_tool_payload,
 )

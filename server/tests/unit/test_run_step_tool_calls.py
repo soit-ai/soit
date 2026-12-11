@@ -17,6 +17,8 @@ from app.kernel.runtime.runs.tool_call_projection import project_run_tool_calls
 from app.kernel.runtime.runs.tool_calls import (
     RuntimeToolExecutionService,
     ToolExecutionCommand,
+)
+from app.kernel.runtime.runs.tool_payloads import (
     summarize_parameters,
     summarize_tool_payload,
 )
