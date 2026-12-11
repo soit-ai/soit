@@ -68,12 +68,12 @@ class _Request:
 
 @pytest.mark.asyncio
 async def test_a_tool_call_that_stops_for_approval_is_recorded(ctx):
-    from app.modules.agent.application.service import _AgentApprovalInterrupt
+    from app.modules.agent.application.tool_calls import AgentApprovalInterrupt
 
     ledger = _Ledger()
     service = _agent_service(ctx, ledger)
 
-    with pytest.raises(_AgentApprovalInterrupt):
+    with pytest.raises(AgentApprovalInterrupt):
         await _require(service, data=_Request())
 
     assert len(ledger.pending) == 1
