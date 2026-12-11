@@ -46,6 +46,7 @@ import {
 } from '@/services/agent-service'
 import { requestErrorMessage } from '@/utils/request'
 import { pressable } from '@/lib/pressable'
+import { queryKeys } from '@/lib/query-keys'
 
 /** The four values `AgentCreate.visibility` accepts server-side. */
 const VISIBILITY_LABELS = {
@@ -83,7 +84,7 @@ export default function ConsoleAgents() {
   // workspace whichever page is shown.
   const cursor = usePageCursor()
   const workbenchQuery = useQuery({
-    queryKey: ['console', 'agents', 'workbench', cursor.pageToken],
+    queryKey: queryKeys.console('agents', 'workbench', cursor.pageToken),
     queryFn: () => getAgentWorkbench({ page_token: cursor.pageToken, page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -137,7 +138,7 @@ export default function ConsoleAgents() {
   // Drafts somebody was asked to look at. A draft nobody requested review on
   // is work in progress, not a queue entry, so it is not listed here.
   const draftsQuery = useQuery({
-    queryKey: ['console', 'agents', 'drafts-awaiting-review'],
+    queryKey: queryKeys.console('agents', 'drafts-awaiting-review'),
     queryFn: () => listDraftsAwaitingReview({ limit: 50 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

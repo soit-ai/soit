@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n'
 import type { TFunction } from '@/i18n/types'
 import { listBudgetStatuses, type BudgetStatus } from '@/services/billing-service'
 import type { EditionDiagnostic } from '@/services/diagnostics-service'
+import { queryKeys } from '@/lib/query-keys'
 
 /** Budget amounts arrive as fixed-point decimal strings ("612.400000"). */
 function formatAmount(value: string, currency: string): string {
@@ -52,7 +53,7 @@ export function BillingPane() {
   const diagnostics = useDiagnosticsQuery(false).data
 
   const budgetsQuery = useQuery({
-    queryKey: ['console', 'settings', 'budget-statuses'],
+    queryKey: queryKeys.console('settings', 'budget-statuses'),
     queryFn: () => listBudgetStatuses({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

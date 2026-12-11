@@ -21,6 +21,7 @@ import {
   type RegressionReportSummary,
   type RegressionTrendPoint,
 } from '@/services/evaluation-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const PAGE_SIZE = 10
 const TREND_POINTS = 20
@@ -157,7 +158,7 @@ function ReportDetail({
 }) {
   const { t } = useTranslation()
   const reportQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'report', reportId],
+    queryKey: queryKeys.console('evaluations', 'report', reportId),
     queryFn: () => getReport(reportId, { suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -281,7 +282,7 @@ export function EvaluationReportsPanel({
   const page = tokens.length - 1
 
   const trendQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'trend', dataset.id, dataset.name],
+    queryKey: queryKeys.console('evaluations', 'trend', dataset.id, dataset.name),
     queryFn: () =>
       getRegressionTrend(
         {
@@ -295,7 +296,7 @@ export function EvaluationReportsPanel({
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const reportsQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'reports', dataset.id, page, tokens[page] ?? null],
+    queryKey: queryKeys.console('evaluations', 'reports', dataset.id, page, tokens[page] ?? null),
     queryFn: () =>
       listReports(
         {

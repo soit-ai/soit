@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTranslation } from '@/i18n'
 import { listModels, type ModelLibraryItem } from '@/services/provider-service'
 import { useNodeHandles } from '../hooks/use-node-handles'
+import { queryKeys } from '@/lib/query-keys'
 
 const isModelHubRef = (value: string): boolean => {
   if (!value.startsWith('model:')) return false
@@ -113,7 +114,7 @@ interface LLMPropertiesProps {
 export const LLMProperties: React.FC<LLMPropertiesProps> = ({ data, onChange }) => {
   const { t } = useTranslation()
   const modelsQuery = useQuery({
-    queryKey: ['workflow', 'models'],
+    queryKey: queryKeys.workflowBuilder('models'),
     queryFn: loadWorkflowModels,
     staleTime: 5 * 60 * 1000,
     gcTime: 0,

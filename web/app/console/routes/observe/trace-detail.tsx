@@ -27,6 +27,7 @@ import { downloadTraceOtlp } from '@/services/ledger-service'
 import { listRunSteps, listRunsByTrace, type RunStepResponse } from '@/services/run-service'
 import { requestErrorMessage } from '@/utils/request'
 import { pressable } from '@/lib/pressable'
+import { queryKeys } from '@/lib/query-keys'
 
 const STEP_PAGE_SIZE = 400
 
@@ -117,12 +118,12 @@ export default function ConsoleTraceDetail() {
   const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null)
 
   const runsQuery = useQuery({
-    queryKey: ['console', 'trace-detail', 'runs', traceId],
+    queryKey: queryKeys.console('trace-detail', 'runs', traceId),
     queryFn: () => listRunsByTrace(traceId as string, { page_size: 50 }),
     options: { enabled: Boolean(traceId), retry: false, refetchOnWindowFocus: false },
   })
   const stepsQuery = useQuery({
-    queryKey: ['console', 'trace-detail', 'steps', traceId],
+    queryKey: queryKeys.console('trace-detail', 'steps', traceId),
     queryFn: () => listRunSteps({ trace_id: traceId as string, page_size: STEP_PAGE_SIZE }),
     options: { enabled: Boolean(traceId), retry: false, refetchOnWindowFocus: false },
   })

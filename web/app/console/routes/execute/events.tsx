@@ -33,6 +33,7 @@ import {
   type DeadLetterResponse,
 } from '@/services/observe-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES = ['1h', '24h', '7d'] as const
 
@@ -60,7 +61,7 @@ export default function ConsoleEvents() {
   const [redriven, setRedriven] = useState<Record<string, boolean>>({})
 
   const deadLettersQuery = useQuery({
-    queryKey: ['console', 'dead-letters'],
+    queryKey: queryKeys.console('dead-letters'),
     queryFn: () => listDeadLetters({ limit: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

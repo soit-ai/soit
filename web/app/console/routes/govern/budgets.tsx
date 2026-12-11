@@ -40,6 +40,7 @@ import {
 import { listServicePrincipals, listWorkspaceMembers } from '@/services/identity-service'
 import { useUserStore } from '@/stores/user'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type StateFilter = 'all' | 'atRisk' | 'exhausted' | 'disabled'
 
@@ -115,28 +116,28 @@ export default function ConsoleBudgets() {
     (typeof window === 'undefined' ? '' : localStorage.getItem('workspace_id') || '')
 
   const statusesQuery = useQuery({
-    queryKey: ['console', 'budgets', 'statuses'],
+    queryKey: queryKeys.console('budgets', 'statuses'),
     queryFn: () => listBudgetStatuses({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   // What a budget can be scoped to, so a scope reads as a name, not an id.
   const keysQuery = useQuery({
-    queryKey: ['console', 'budgets', 'api-keys'],
+    queryKey: queryKeys.console('budgets', 'api-keys'),
     queryFn: () => listApiKeys({ page_size: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const membersQuery = useQuery({
-    queryKey: ['console', 'budgets', 'members', workspaceId],
+    queryKey: queryKeys.console('budgets', 'members', workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
     options: { enabled: Boolean(workspaceId), retry: false, refetchOnWindowFocus: false },
   })
   const principalsQuery = useQuery({
-    queryKey: ['console', 'budgets', 'service-principals'],
+    queryKey: queryKeys.console('budgets', 'service-principals'),
     queryFn: () => listServicePrincipals({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const agentsQuery = useQuery({
-    queryKey: ['console', 'budgets', 'agents'],
+    queryKey: queryKeys.console('budgets', 'agents'),
     queryFn: () => listAgents({ page_size: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

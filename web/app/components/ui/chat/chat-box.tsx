@@ -29,6 +29,7 @@ import {
   isCodeInterpreterEnabled,
   isWebSearchEnabled,
 } from '@/components/ui/chat/defaults'
+import { queryKeys } from '@/lib/query-keys'
 
 const ChatDevTools = import.meta.env.DEV
   ? lazy(async () => {
@@ -159,7 +160,7 @@ const ThreadSyncEffect = ({
   }, [agentId, threadId, aui, onReady])
 
   const { data: repository, dataUpdatedAt, error } = useQuery<ExportedMessageRepository>({
-    queryKey: ['chat-messages', threadId || '', historyReloadKey || 0],
+    queryKey: queryKeys.chatMessages(threadId || '', historyReloadKey || 0),
     queryFn: () => fetchThreadMessages(threadId || ''),
     options: {
       enabled: Boolean(threadId),

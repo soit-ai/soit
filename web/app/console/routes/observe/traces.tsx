@@ -28,6 +28,7 @@ import { useQuery } from '@/hooks/use-query'
 import { useSubjectNames } from '../../adapters/subject-names'
 import { useTranslation } from '@/i18n'
 import { listRunSteps, listRuns, type RunStepResponse } from '@/services/run-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES = ['1h', '24h', '7d', '30d'] as const
 
@@ -100,7 +101,7 @@ export default function ConsoleTraces() {
   )
 
   const runsQuery = useQuery({
-    queryKey: ['console', 'traces', 'runs', startedAfter],
+    queryKey: queryKeys.console('traces', 'runs', startedAfter),
     queryFn: () =>
       listRuns({
         started_after: startedAfter,
@@ -112,7 +113,7 @@ export default function ConsoleTraces() {
   // One sampled page of steps, grouped client-side, keeps the lane breakdown
   // real without firing a request per row.
   const stepsQuery = useQuery({
-    queryKey: ['console', 'traces', 'steps', startedAfter],
+    queryKey: queryKeys.console('traces', 'steps', startedAfter),
     queryFn: () => listRunSteps({ started_after: startedAfter, page_size: STEP_SAMPLE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -120,7 +121,7 @@ export default function ConsoleTraces() {
   // Two counts rather than a sample: the error rate is the one figure on this
   // page that a sampled page would misreport, because failures cluster.
   const spanTotals = useQuery({
-    queryKey: ['console', 'traces', 'span-totals', startedAfter],
+    queryKey: queryKeys.console('traces', 'span-totals', startedAfter),
     queryFn: async () => {
       const [all, failed] = await Promise.all([
         listRunSteps({ started_after: startedAfter, page_size: 1, with_total: true }),

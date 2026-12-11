@@ -29,6 +29,7 @@ import { compactNumber, relativeTime } from '../../adapters/palette'
 import { useQuery } from '@/hooks/use-query'
 import { useTranslation } from '@/i18n'
 import { getTaskWorkbench, getTaskWorkbenchItems, type TaskWorkbenchRow } from '@/services/task-service'
+import { queryKeys } from '@/lib/query-keys'
 
 type TaskFilter = 'all' | 'queued' | 'processing' | 'awaiting' | 'done' | 'failed'
 
@@ -114,7 +115,7 @@ export default function ConsoleTasks() {
   }
 
   const workbenchQuery = useQuery({
-    queryKey: ['console', 'tasks', 'workbench'],
+    queryKey: queryKeys.console('tasks', 'workbench'),
     queryFn: () => getTaskWorkbench({ page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -131,7 +132,7 @@ export default function ConsoleTasks() {
   )
 
   const itemsQuery = useQuery({
-    queryKey: ['console', 'tasks', 'items', itemsParams],
+    queryKey: queryKeys.console('tasks', 'items', itemsParams),
     queryFn: () => getTaskWorkbenchItems(itemsParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTranslation } from '@/i18n'
 import { listRuntimeTools, type RuntimeToolItem } from '@/services/plugin-service'
 import { useNodeHandles } from '../hooks/use-node-handles'
+import { queryKeys } from '@/lib/query-keys'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -118,7 +119,7 @@ interface ToolPropertiesProps {
 export const ToolProperties: React.FC<ToolPropertiesProps> = ({ data, onChange }) => {
   const { t } = useTranslation()
   const toolsQuery = useQuery({
-    queryKey: ['workflow', 'runtime-tools'],
+    queryKey: queryKeys.workflowBuilder('runtime-tools'),
     queryFn: loadWorkflowRuntimeTools,
     staleTime: 5 * 60 * 1000,
     gcTime: 0,

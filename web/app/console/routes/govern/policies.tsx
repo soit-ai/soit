@@ -46,6 +46,7 @@ import {
 import { listRunAudits } from '@/services/run-service'
 import { requestErrorMessage } from '@/utils/request'
 import { pressable } from '@/lib/pressable'
+import { queryKeys } from '@/lib/query-keys'
 
 type PolicyTab = 'rules' | 'bundles' | 'staged'
 type RuleFilter = 'all' | 'grants' | 'intents' | 'egress' | 'budget' | 'approval'
@@ -89,12 +90,12 @@ export default function ConsolePolicies() {
   const [search, setSearch] = useState('')
 
   const egressQuery = useQuery({
-    queryKey: ['console', 'policies', 'egress'],
+    queryKey: queryKeys.console('policies', 'egress'),
     queryFn: () => getWorkspaceEgressPolicy(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const usageQuery = useQuery({
-    queryKey: ['console', 'policies', 'usage'],
+    queryKey: queryKeys.console('policies', 'usage'),
     queryFn: () => getWorkspaceUsagePolicy(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -107,12 +108,12 @@ export default function ConsolePolicies() {
   // in a tight loop.
   const [since] = useState(() => new Date(Date.now() - 86_400_000).toISOString())
   const evaluationsQuery = useQuery({
-    queryKey: ['console', 'policies', 'evaluations', since],
+    queryKey: queryKeys.console('policies', 'evaluations', since),
     queryFn: () => listRunAudits({ since, page_size: 1, with_total: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const blocksQuery = useQuery({
-    queryKey: ['console', 'policies', 'blocks', since],
+    queryKey: queryKeys.console('policies', 'blocks', since),
     queryFn: () => getEgressBlockSummary({ since }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -122,12 +123,12 @@ export default function ConsolePolicies() {
   // The revision ledger is the history: every save appends one, and each
   // carries the policy content, so the list and the diff read the same rows.
   const revisionsQuery = useQuery({
-    queryKey: ['console', 'policies', 'revisions'],
+    queryKey: queryKeys.console('policies', 'revisions'),
     queryFn: () => listPolicyRevisions({ page_size: 25 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const bundleQuery = useQuery({
-    queryKey: ['console', 'policies', 'bundle'],
+    queryKey: queryKeys.console('policies', 'bundle'),
     queryFn: () => getPolicyBundle(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -139,7 +140,7 @@ export default function ConsolePolicies() {
   // A revision is compared with the one before it, which is the question a
   // reviewer is actually asking: what did this save change?
   const diffQuery = useQuery({
-    queryKey: ['console', 'policies', 'diff', selected?.revision ?? 0],
+    queryKey: queryKeys.console('policies', 'diff', selected?.revision ?? 0),
     queryFn: () =>
       diffPolicyRevisions({
         from_revision: (selected?.revision ?? 1) - 1,

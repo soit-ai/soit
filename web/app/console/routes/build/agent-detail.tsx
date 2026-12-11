@@ -54,6 +54,7 @@ import {
 import { getRunCostSummary, listRuns } from '@/services/run-service'
 import { requestErrorMessage } from '@/utils/request'
 import { pressable } from '@/lib/pressable'
+import { queryKeys } from '@/lib/query-keys'
 
 type AgentTab = 'build' | 'monitor' | 'publish' | 'settings'
 
@@ -234,22 +235,22 @@ export default function ConsoleAgentDetail() {
   const enabled = Boolean(agentId)
 
   const agentQuery = useQuery({
-    queryKey: ['console', 'agent', agentId],
+    queryKey: queryKeys.console('agent', agentId),
     queryFn: () => getAgent(agentId as string),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const versionsQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'versions'],
+    queryKey: queryKeys.console('agent', agentId, 'versions'),
     queryFn: () => listAgentVersions(agentId as string, { page_size: 20 }),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const releasesQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'releases'],
+    queryKey: queryKeys.console('agent', agentId, 'releases'),
     queryFn: () => listAgentReleases(agentId as string, { page_size: 20 }),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const runsQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'runs'],
+    queryKey: queryKeys.console('agent', agentId, 'runs'),
     queryFn: () =>
       listRuns({
         subject_kind: 'agent',
@@ -262,7 +263,7 @@ export default function ConsoleAgentDetail() {
   // Spend is asked of the cost summary under this agent's own filter, so the
   // figure covers every run in the window rather than the page shown above.
   const spendQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'spend'],
+    queryKey: queryKeys.console('agent', agentId, 'spend'),
     queryFn: () =>
       getRunCostSummary({
         subject_kind: 'agent',
@@ -272,12 +273,12 @@ export default function ConsoleAgentDetail() {
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const workbenchQuery = useQuery({
-    queryKey: ['console', 'agents', 'workbench', 'items'],
+    queryKey: queryKeys.console('agents', 'workbench', 'items'),
     queryFn: () => getAgentWorkbenchItems({ page_size: 100 }),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const catalogQuery = useQuery({
-    queryKey: ['console', 'agent', 'capabilities'],
+    queryKey: queryKeys.console('agent', 'capabilities'),
     queryFn: () => listAgentCapabilities({ page_size: 200 }),
     options: { retry: false, refetchOnWindowFocus: false, staleTime: 5 * 60 * 1000 },
   })
@@ -289,7 +290,7 @@ export default function ConsoleAgentDetail() {
   // version passed; the trend says whether the agent has been getting better
   // or worse, which is the question before a release.
   const trendQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'regression-trend'],
+    queryKey: queryKeys.console('agent', agentId, 'regression-trend'),
     queryFn: () =>
       getRegressionTrend({ subject_kind: 'agent', subject_id: agentId as string, limit: 10 }),
     options: { enabled: Boolean(agentId), retry: false, refetchOnWindowFocus: false },
@@ -355,7 +356,7 @@ export default function ConsoleAgentDetail() {
 
   // The Build tab edits the current editor state, so bind against that version.
   const bindingsQuery = useQuery({
-    queryKey: ['console', 'agent', agentId, 'bindings', currentVersionId],
+    queryKey: queryKeys.console('agent', agentId, 'bindings', currentVersionId),
     queryFn: () =>
       listAgentBindings(agentId as string, currentVersionId ? { version_id: currentVersionId } : undefined),
     options: { enabled, retry: false, refetchOnWindowFocus: false },

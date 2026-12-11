@@ -67,6 +67,7 @@ import {
   type ChunkingPreset,
   chunkingPresetOf,
 } from '../../adapters/chunking'
+import { queryKeys } from '@/lib/query-keys'
 
 type KdTab =
   | 'documents'
@@ -198,28 +199,28 @@ export default function ConsoleKnowledgeDetail() {
   const enabled = Boolean(knowledgeId)
 
   const baseQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'base', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'base', knowledgeId),
     queryFn: () => getKnowledgeBase(knowledgeId),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const documentsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'documents', knowledgeId, docOffset],
+    queryKey: queryKeys.console('knowledge', 'documents', knowledgeId, docOffset),
     queryFn: () => listKnowledgeDocuments(knowledgeId, { limit: DOCS_PAGE_SIZE, offset: docOffset }),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const indexesQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'indexes', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'indexes', knowledgeId),
     queryFn: () => listKnowledgeIndexes(knowledgeId),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const sourcesQuery = useKnowledgeSources(knowledgeId)
   const usagesQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'usages', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'usages', knowledgeId),
     queryFn: () => listKnowledgeUsages(knowledgeId),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
   const costQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'cost-summary', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'cost-summary', knowledgeId),
     queryFn: () => getKnowledgeRunCostSummary(knowledgeId),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })
@@ -227,7 +228,7 @@ export default function ConsoleKnowledgeDetail() {
   // Retrieval quality is aggregated from the run ledger, so it covers every
   // query in the window rather than the page of runs shown below.
   const retrievalQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'retrieval', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'retrieval', knowledgeId),
     queryFn: () =>
       getKnowledgeRetrievalSummary(knowledgeId, {
         since: new Date(Date.now() - 86_400_000).toISOString(),
@@ -238,7 +239,7 @@ export default function ConsoleKnowledgeDetail() {
   const base = baseQuery.data
   const documents = documentsQuery.data || []
   const restrictionsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'document-restrictions', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'document-restrictions', knowledgeId),
     queryFn: () => listDocumentRestrictions(knowledgeId),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -257,7 +258,7 @@ export default function ConsoleKnowledgeDetail() {
   // the default selection until a row is picked.
   const activeDocId = selectedDocId || documents[0]?.id || ''
   const chunksQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'chunks', knowledgeId, activeDocId],
+    queryKey: queryKeys.console('knowledge', 'chunks', knowledgeId, activeDocId),
     queryFn: () => listKnowledgeChunks(knowledgeId, activeDocId, { limit: CHUNKS_PAGE_SIZE }),
     options: {
       enabled: enabled && Boolean(activeDocId),
@@ -486,7 +487,7 @@ export default function ConsoleKnowledgeDetail() {
 
   // A document keeps its history under its doc_key, not its row id.
   const versionsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'doc-versions', knowledgeId, versionsDoc?.doc_key],
+    queryKey: queryKeys.console('knowledge', 'doc-versions', knowledgeId, versionsDoc?.doc_key),
     queryFn: () => listKnowledgeDocumentVersions(knowledgeId, versionsDoc!.doc_key),
     options: {
       enabled: Boolean(knowledgeId && versionsDoc?.doc_key),
@@ -553,7 +554,7 @@ export default function ConsoleKnowledgeDetail() {
   // The models the workspace serves for embeddings, for the default the
   // library's new indexes embed with.
   const modelsQuery = useQuery({
-    queryKey: ['console', 'models', 'embedding'],
+    queryKey: queryKeys.console('models', 'embedding'),
     queryFn: () => listModels(),
     options: { enabled, retry: false, refetchOnWindowFocus: false },
   })

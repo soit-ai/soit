@@ -28,6 +28,7 @@ import { downloadRunEvidence } from '@/services/ledger-service'
 import { fetchGovernedContent } from '@/services/attachment-service'
 import { saveBlob } from '../../adapters/save-blob'
 import { API_BASE_URL, requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type RunTab = 'ledger' | 'policy' | 'events' | 'artifacts' | 'raw'
 
@@ -83,7 +84,7 @@ export default function ConsoleRunDetail() {
   }
 
   const detailQuery = useQuery({
-    queryKey: ['console', 'run-detail', id],
+    queryKey: queryKeys.console('run-detail', id),
     queryFn: () =>
       getRunDetail(id as string, {
         include_steps: true,

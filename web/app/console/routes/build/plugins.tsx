@@ -41,6 +41,7 @@ import {
   type Plugin,
 } from '@/services/plugin-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** Risk tiers onto the governance verdict hues. */
 const RISK_STATUS = { low: 'pass', medium: 'warn', high: 'block' } as const
@@ -82,7 +83,7 @@ export default function ConsolePlugins() {
 
   const cursor = usePageCursor()
   const pluginsQuery = useQuery({
-    queryKey: ['console', 'plugins', 'list', cursor.pageToken],
+    queryKey: queryKeys.console('plugins', 'list', cursor.pageToken),
     queryFn: () => listPlugins({ page_token: cursor.pageToken, page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -90,7 +91,7 @@ export default function ConsolePlugins() {
   // Invocations come from the cost ledger the tool path already writes, so the
   // figure counts what actually ran rather than what is installed.
   const invocationsQuery = useQuery({
-    queryKey: ['console', 'plugins', 'invocations'],
+    queryKey: queryKeys.console('plugins', 'invocations'),
     queryFn: () =>
       listToolInvocations({ since: new Date(Date.now() - 86_400_000).toISOString() }),
     options: { retry: false, refetchOnWindowFocus: false },

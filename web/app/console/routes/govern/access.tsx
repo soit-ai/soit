@@ -40,6 +40,7 @@ import { getKnowledgeWorkbench } from '@/services/knowledge-service'
 import { getWorkflowWorkbench } from '@/services/workflow-service'
 import { useUserStore } from '@/stores/user'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type AccessTab = 'grants' | 'byResource' | 'changes'
 type KindFilter = 'all' | 'agent' | 'workflow' | 'knowledge' | 'write'
@@ -85,22 +86,22 @@ export default function ConsoleAccess() {
   // Grants are addressed per resource, so the page first has to know which
   // resources exist before it can ask who has access to them.
   const agentsQuery = useQuery({
-    queryKey: ['console', 'access', 'agents'],
+    queryKey: queryKeys.console('access', 'agents'),
     queryFn: () => getAgentWorkbench({ page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const workflowsQuery = useQuery({
-    queryKey: ['console', 'access', 'workflows'],
+    queryKey: queryKeys.console('access', 'workflows'),
     queryFn: () => getWorkflowWorkbench({ page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const knowledgeQuery = useQuery({
-    queryKey: ['console', 'access', 'knowledge'],
+    queryKey: queryKeys.console('access', 'knowledge'),
     queryFn: () => getKnowledgeWorkbench({ page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const membersQuery = useQuery({
-    queryKey: ['console', 'access', 'members', workspaceId],
+    queryKey: queryKeys.console('access', 'members', workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
     options: { enabled: Boolean(workspaceId), retry: false, refetchOnWindowFocus: false },
   })
@@ -123,7 +124,7 @@ export default function ConsoleAccess() {
   // the objects loaded above supply the display name; a grant on something not
   // in those lists still shows, identified by its raw reference.
   const grantsQuery = useQuery({
-    queryKey: ['console', 'access', 'grants'],
+    queryKey: queryKeys.console('access', 'grants'),
     queryFn: () => listWorkspaceResourceGrants({ limit: GRANT_LIMIT }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

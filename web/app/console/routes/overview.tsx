@@ -29,6 +29,7 @@ import {
   type RunAuditLogResponse,
   type RunResponse,
 } from '@/services/run-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES = ['1h', '24h', '7d', '30d'] as const
 type Range = (typeof RANGES)[number]
@@ -126,12 +127,12 @@ export default function ConsoleOverview() {
   )
 
   const dashboardQuery = useQuery({
-    queryKey: ['console', 'overview', 'dashboard', range],
+    queryKey: queryKeys.console('overview', 'dashboard', range),
     queryFn: () => getObserveDashboard({ range: OBSERVE_RANGE[range] }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const runsQuery = useQuery({
-    queryKey: ['console', 'overview', 'runs', startedAfter],
+    queryKey: queryKeys.console('overview', 'runs', startedAfter),
     queryFn: () =>
       listRuns({
         started_after: startedAfter,
@@ -141,17 +142,17 @@ export default function ConsoleOverview() {
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const summaryQuery = useQuery({
-    queryKey: ['console', 'overview', 'summary', startedAfter],
+    queryKey: queryKeys.console('overview', 'summary', startedAfter),
     queryFn: () => getRunWindowSummary({ since: startedAfter }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const auditsQuery = useQuery({
-    queryKey: ['console', 'overview', 'audits'],
+    queryKey: queryKeys.console('overview', 'audits'),
     queryFn: () => listRunAudits({ page_size: 5 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const agentsQuery = useQuery({
-    queryKey: ['console', 'overview', 'agents'],
+    queryKey: queryKeys.console('overview', 'agents'),
     queryFn: () => getAgentWorkbench({ page_size: 4 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

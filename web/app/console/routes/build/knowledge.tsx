@@ -41,6 +41,7 @@ import {
   type KnowledgeWorkbenchRow,
 } from '@/services/knowledge-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type KnTab = 'libraries' | 'shared' | 'ingest' | 'exceptions' | 'recycle'
 type KindFilter = 'all' | 'web crawl' | 'upload' | 'git sync'
@@ -88,7 +89,7 @@ export default function ConsoleKnowledge() {
 
   const cursor = usePageCursor()
   const workbenchQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'workbench', cursor.pageToken],
+    queryKey: queryKeys.console('knowledge', 'workbench', cursor.pageToken),
     queryFn: () => getKnowledgeWorkbench({ page_token: cursor.pageToken, page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -101,7 +102,7 @@ export default function ConsoleKnowledge() {
   // endpoint yet, so the console fans out across the loaded libraries.
   const libraryIds = libraries.map((row) => row.id)
   const ingestQuery = useQuery<IngestEntry[]>({
-    queryKey: ['console', 'knowledge', 'ingest-tasks', libraryIds],
+    queryKey: queryKeys.console('knowledge', 'ingest-tasks', libraryIds),
     queryFn: async () => {
       const perLibrary = await Promise.all(
         libraries.map((library) =>

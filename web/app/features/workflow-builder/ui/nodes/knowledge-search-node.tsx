@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/i18n'
 import { listKnowledgeBases, type KnowledgeBase } from '@/services/knowledge-service'
 import { useNodeHandles } from '../hooks/use-node-handles'
+import { queryKeys } from '@/lib/query-keys'
 
 const supportedKnowledgeStatuses = new Set(['active', 'archived', 'disabled'])
 
@@ -121,7 +122,7 @@ interface KnowledgeSearchPropertiesProps {
 export const KnowledgeSearchProperties: React.FC<KnowledgeSearchPropertiesProps> = ({ data, onChange }) => {
   const { t } = useTranslation()
   const knowledgeQuery = useQuery({
-    queryKey: ['workflow', 'knowledge'],
+    queryKey: queryKeys.workflowBuilder('knowledge'),
     queryFn: loadWorkflowKnowledgeBases,
     staleTime: 5 * 60 * 1000,
     gcTime: 0,

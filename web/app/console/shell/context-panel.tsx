@@ -12,6 +12,7 @@ import { useUserStore } from '@/stores/user'
 import { WorkspaceSwitcher } from './workspace-switcher'
 import { pillarForPathname, type PanelSection } from './panel-config'
 import { useConsolePanelData, type PanelRow } from './use-console-counts'
+import { queryKeys } from '@/lib/query-keys'
 
 /** Attention dots reuse the status ramp rather than inventing new hues. */
 const TONE_VAR: Record<'primary' | 'warn' | 'bad', string> = {
@@ -43,14 +44,14 @@ export function ContextPanel({ onCollapse }: ContextPanelProps) {
   const { counts, groups } = useConsolePanelData(config.pillar, workspaceId)
 
   const workspace = useQuery({
-    queryKey: ['console', 'panel', 'workspace', workspaceId],
+    queryKey: queryKeys.console('panel', 'workspace', workspaceId),
     queryFn: () => getWorkspace(workspaceId),
     options: { retry: false, refetchOnWindowFocus: false, enabled: !!workspaceId },
   })
 
   // The foot's health line and the head's environment come from one snapshot.
   const diagnostics = useQuery({
-    queryKey: ['console', 'panel', 'diagnostics'],
+    queryKey: queryKeys.console('panel', 'diagnostics'),
     queryFn: () => getDiagnosticsSnapshot(),
     options: { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 },
   })

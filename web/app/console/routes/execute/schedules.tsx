@@ -37,6 +37,7 @@ import {
   type Schedule,
 } from '@/services/schedule-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const EMPTY_FORM = {
   name: '',
@@ -63,7 +64,7 @@ export default function ConsoleSchedules() {
 
   const page = useOffsetPage(100)
   const schedulesQuery = useQuery({
-    queryKey: ['console', 'schedules', page.offset],
+    queryKey: queryKeys.console('schedules', page.offset),
     queryFn: () => listSchedules({ limit: page.limit, offset: page.offset }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -72,7 +73,7 @@ export default function ConsoleSchedules() {
   // The next few firings for whatever is typed, so an expression can be
   // checked before it is saved rather than at two in the morning.
   const preview = useQuery({
-    queryKey: ['console', 'schedules', 'preview', form.cron, form.timezone],
+    queryKey: queryKeys.console('schedules', 'preview', form.cron, form.timezone),
     queryFn: () =>
       previewSchedule(
         { cron: form.cron, timezone: form.timezone, count: 3 },

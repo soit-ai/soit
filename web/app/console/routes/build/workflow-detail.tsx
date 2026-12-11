@@ -36,6 +36,7 @@ import {
   retryRun,
   updateWorkflow,
 } from '@/services/workflow-service'
+import { queryKeys } from '@/lib/query-keys'
 
 type WfTab = 'build' | 'monitor' | 'publish' | 'settings'
 
@@ -132,27 +133,27 @@ export default function ConsoleWorkflowDetail() {
   const enabled = Boolean(workflowId)
 
   const workflowQuery = useQuery({
-    queryKey: ['console', 'workflow', workflowId],
+    queryKey: queryKeys.console('workflow', workflowId),
     queryFn: () => getWorkflow(workflowId as string),
     options: { retry: false, refetchOnWindowFocus: false, enabled },
   })
   const versionQuery = useQuery({
-    queryKey: ['console', 'workflow', workflowId, 'version', 'current'],
+    queryKey: queryKeys.console('workflow', workflowId, 'version', 'current'),
     queryFn: () => getCurrentWorkflowVersionOrNull(workflowId as string),
     options: { retry: false, refetchOnWindowFocus: false, enabled },
   })
   const versionsQuery = useQuery({
-    queryKey: ['console', 'workflow', workflowId, 'versions'],
+    queryKey: queryKeys.console('workflow', workflowId, 'versions'),
     queryFn: () => listWorkflowVersions(workflowId as string, { page_size: 20 }),
     options: { retry: false, refetchOnWindowFocus: false, enabled },
   })
   const capabilitiesQuery = useQuery({
-    queryKey: ['console', 'workflow', 'capabilities'],
+    queryKey: queryKeys.console('workflow', 'capabilities'),
     queryFn: getWorkflowCapabilities,
     options: { retry: false, refetchOnWindowFocus: false, staleTime: 5 * 60 * 1000 },
   })
   const runsQuery = useQuery({
-    queryKey: ['console', 'workflow', workflowId, 'runs'],
+    queryKey: queryKeys.console('workflow', workflowId, 'runs'),
     queryFn: () =>
       listRuns({
         mode: 'workflow',

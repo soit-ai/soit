@@ -35,6 +35,7 @@ import {
   type RegressionReport,
 } from '@/services/evaluation-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type Tab = 'cases' | 'reports' | 'versions'
 
@@ -61,7 +62,7 @@ export default function ConsoleEvaluationDetail() {
   const [archiving, setArchiving] = useState(false)
 
   const datasetQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'dataset', datasetId],
+    queryKey: queryKeys.console('evaluations', 'dataset', datasetId),
     queryFn: () => getDataset(datasetId as string, { suppressErrorToast: true }),
     options: { enabled: Boolean(datasetId), retry: false, refetchOnWindowFocus: false },
   })

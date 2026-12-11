@@ -38,6 +38,7 @@ import {
   type Secret,
 } from '@/services/secrets-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type SecretsTab = 'vault' | 'rotations' | 'usage'
 type KindFilter = 'all' | 'apiKeys' | 'tokens' | 'configs'
@@ -71,7 +72,7 @@ export default function ConsoleSecrets() {
 
   const page = useOffsetPage(100)
   const secretsQuery = useQuery({
-    queryKey: ['console', 'secrets', page.offset],
+    queryKey: queryKeys.console('secrets', page.offset),
     queryFn: () => listSecrets({ limit: page.limit, offset: page.offset }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -79,7 +80,7 @@ export default function ConsoleSecrets() {
   // Resolutions are read from the audit ledger, which records that a secret was
   // handed over and never what it resolved to.
   const resolutionsQuery = useQuery({
-    queryKey: ['console', 'secrets', 'resolutions'],
+    queryKey: queryKeys.console('secrets', 'resolutions'),
     queryFn: () =>
       getSecretResolutionSummary({
         since: new Date(Date.now() - 86_400_000).toISOString(),

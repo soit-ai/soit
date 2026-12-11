@@ -22,6 +22,7 @@ import {
   type VirtualModel,
 } from '@/services/provider-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** A concrete model a virtual model can route to. */
 export interface VirtualModelTargetOption {
@@ -61,7 +62,7 @@ export function VirtualModelsPanel({ options }: { options: VirtualModelTargetOpt
   const [form, setForm] = useState<VirtualModelForm>(EMPTY_FORM)
 
   const virtualModelsQuery = useQuery({
-    queryKey: ['console', 'models', 'virtual'],
+    queryKey: queryKeys.console('models', 'virtual'),
     queryFn: () => listVirtualModels({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -23,6 +23,7 @@ import {
   type WorkspaceContentCapture,
 } from '@/services/identity-service'
 import { getWorkspaceEgressPolicy } from '@/services/security-service'
+import { queryKeys } from '@/lib/query-keys'
 
 export function SecurityPane() {
   const { t } = useTranslation()
@@ -35,7 +36,7 @@ export function SecurityPane() {
 
   // The workspace egress policy is the only allowlist the platform stores.
   const egressQuery = useQuery({
-    queryKey: ['console', 'settings', 'egress'],
+    queryKey: queryKeys.console('settings', 'egress'),
     queryFn: () => getWorkspaceEgressPolicy(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -43,7 +44,7 @@ export function SecurityPane() {
   // Sessions are only read on the security pane; ending one takes effect
   // immediately, including the one making this request.
   const sessionsQuery = useQuery({
-    queryKey: ['console', 'settings', 'sessions'],
+    queryKey: queryKeys.console('settings', 'sessions'),
     queryFn: () => listSessions(),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@/hooks/use-query'
 import { getAgentWorkbench } from '@/services/agent-service'
 import { getWorkflowWorkbench } from '@/services/workflow-service'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Resolves a run's `subject_id` to the name of the agent or workflow it ran.
@@ -20,12 +21,12 @@ const SHARED = { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } 
 
 export function useSubjectNames() {
   const agents = useQuery({
-    queryKey: ['console', 'subject-names', 'agents'],
+    queryKey: queryKeys.console('subject-names', 'agents'),
     queryFn: () => getAgentWorkbench({ page_size: 100 }),
     options: SHARED,
   })
   const workflows = useQuery({
-    queryKey: ['console', 'subject-names', 'workflows'],
+    queryKey: queryKeys.console('subject-names', 'workflows'),
     queryFn: () => getWorkflowWorkbench({ page_size: 100 }),
     options: SHARED,
   })

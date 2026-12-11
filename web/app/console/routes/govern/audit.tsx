@@ -33,6 +33,7 @@ import { listApprovals } from '@/services/observe-service'
 import { listRunAudits, type RunAuditLogResponse } from '@/services/run-service'
 import { downloadLedgerExport, type LedgerExportKind } from '@/services/ledger-service'
 import { listEgressPolicyAudits } from '@/services/security-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES = ['1h', '24h', '7d', '30d'] as const
 type AuditTab = 'all' | 'blocks' | 'changes' | 'decisions'
@@ -116,7 +117,7 @@ export default function ConsoleAudit() {
   // A page token belongs to the filters that produced it.
   useEffect(() => resetCursor(), [filters, resetCursor])
   const auditsQuery = useQuery({
-    queryKey: ['console', 'audit', 'runs', filters, cursor.pageToken],
+    queryKey: queryKeys.console('audit', 'runs', filters, cursor.pageToken),
     queryFn: () =>
       listRunAudits({
         ...filters,
@@ -129,13 +130,13 @@ export default function ConsoleAudit() {
   const nextAuditToken = auditsQuery.data?.next_page_token || null
   // Policy configuration changes.
   const changesQuery = useQuery({
-    queryKey: ['console', 'audit', 'changes'],
+    queryKey: queryKeys.console('audit', 'changes'),
     queryFn: () => listEgressPolicyAudits({ page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   // Human decisions on approval gates.
   const decisionsQuery = useQuery({
-    queryKey: ['console', 'audit', 'decisions'],
+    queryKey: queryKeys.console('audit', 'decisions'),
     queryFn: async () => {
       const [approved, rejected] = await Promise.all([
         listApprovals({ status: 'approved', page_size: PAGE_SIZE }),

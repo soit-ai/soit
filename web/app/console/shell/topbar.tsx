@@ -15,6 +15,7 @@ import { useUserStore } from '@/stores/user'
 import { useConsoleTheme } from './console-theme'
 import { pillarForPathname } from './panel-config'
 import { useConsoleNavigate } from './use-console-navigate'
+import { queryKeys } from '@/lib/query-keys'
 
 interface TopbarProps {
   panelCollapsed: boolean
@@ -33,7 +34,7 @@ export function Topbar({ panelCollapsed, onExpandPanel, onOpenSearch }: TopbarPr
   // The bell is a shell affordance, so a failure here must stay silent rather
   // than toast over whatever the user is doing.
   const unreadQuery = useQuery({
-    queryKey: ['console', 'notifications', 'unread-count'],
+    queryKey: queryKeys.console('notifications', 'unread-count'),
     queryFn: () => getNotificationUnreadCount({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false, refetchInterval: 60_000 },
   })

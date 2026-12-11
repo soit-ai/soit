@@ -18,6 +18,7 @@ import {
 } from '@/services/auth-service'
 import { changePassword, updateCurrentUser, updateWorkspace } from '@/services/identity-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 export function AccountPane() {
   const { t } = useTranslation()
@@ -71,7 +72,7 @@ export function AccountPane() {
   const [disableMfaPassword, setDisableMfaPassword] = useState('')
 
   const mfaQuery = useQuery({
-    queryKey: ['console', 'settings', 'mfa'],
+    queryKey: queryKeys.console('settings', 'mfa'),
     queryFn: () => getMfaStatus({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -118,7 +119,7 @@ export function AccountPane() {
   const [closureReason, setClosureReason] = useState('')
 
   const closureQuery = useQuery({
-    queryKey: ['console', 'settings', 'closure'],
+    queryKey: queryKeys.console('settings', 'closure'),
     queryFn: () => getAccountDeletionRequest({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

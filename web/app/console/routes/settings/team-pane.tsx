@@ -17,6 +17,7 @@ import {
   updateWorkspaceMemberRole,
   type WorkspaceMember,
 } from '@/services/identity-service'
+import { queryKeys } from '@/lib/query-keys'
 
 /** The server's workspace role vocabulary (kernel/identity/rbac.py). */
 const WORKSPACE_ROLES = ['Owner', 'Admin', 'Dev', 'Viewer'] as const
@@ -35,14 +36,14 @@ export function TeamPane() {
   // Inviting by address needs a mail outlet; the console asks rather than
   // offering a flow that would end in a dropped message.
   const capabilities = useQuery({
-    queryKey: ['console', 'settings', 'auth-capabilities'],
+    queryKey: queryKeys.console('settings', 'auth-capabilities'),
     queryFn: () => getAuthCapabilities({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const canMail = capabilities.data?.mail_enabled === true
 
   const invitationsQuery = useQuery({
-    queryKey: ['console', 'settings', 'invitations', workspaceId],
+    queryKey: queryKeys.console('settings', 'invitations', workspaceId),
     queryFn: () => listInvitations(workspaceId, { suppressErrorToast: true }),
     options: {
       enabled: Boolean(workspaceId) && canMail,

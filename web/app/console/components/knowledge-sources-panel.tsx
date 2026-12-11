@@ -51,6 +51,7 @@ import {
 } from '@/services/knowledge-service'
 import { listSecrets } from '@/services/secrets-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const SOURCES_POLL_MS = 4000
 
@@ -61,7 +62,7 @@ const SOURCES_POLL_MS = 4000
  */
 export function useKnowledgeSources(knowledgeId: string) {
   return useQuery({
-    queryKey: ['console', 'knowledge', 'sources', knowledgeId],
+    queryKey: queryKeys.console('knowledge', 'sources', knowledgeId),
     queryFn: () => listKnowledgeSources(knowledgeId),
     options: {
       enabled: Boolean(knowledgeId),
@@ -156,7 +157,7 @@ export function KnowledgeSourcesPanel({ knowledgeId }: { knowledgeId: string }) 
   const sourcesQuery = useKnowledgeSources(knowledgeId)
   const sources = sourcesQuery.data || []
   const connectorsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'connectors'],
+    queryKey: queryKeys.console('knowledge', 'connectors'),
     queryFn: listKnowledgeConnectors,
     options: { retry: false, refetchOnWindowFocus: false, staleTime: 5 * 60_000 },
   })
@@ -166,7 +167,7 @@ export function KnowledgeSourcesPanel({ knowledgeId }: { knowledgeId: string }) 
 
   const needsSecret = activeConnector != null && activeConnector.secret !== 'none'
   const secretsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'sources', 'secret-options'],
+    queryKey: queryKeys.console('knowledge', 'sources', 'secret-options'),
     queryFn: () => listSecrets({ limit: 200 }),
     options: { enabled: form != null && needsSecret, retry: false, refetchOnWindowFocus: false },
   })
@@ -824,7 +825,7 @@ function SyncHistoryModal({
   const sourceId = source?.id ?? ''
 
   const runsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'sources', knowledgeId, sourceId, 'runs'],
+    queryKey: queryKeys.console('knowledge', 'sources', knowledgeId, sourceId, 'runs'),
     queryFn: () => listKnowledgeSyncRuns(knowledgeId, sourceId, { limit: 20 }),
     options: {
       enabled: Boolean(sourceId),
@@ -836,7 +837,7 @@ function SyncHistoryModal({
   })
   const runs = runsQuery.data || []
   const detailQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'sources', knowledgeId, sourceId, 'run', selected],
+    queryKey: queryKeys.console('knowledge', 'sources', knowledgeId, sourceId, 'run', selected),
     queryFn: () => getKnowledgeSyncRun(knowledgeId, sourceId, selected!),
     options: { enabled: Boolean(sourceId && selected), retry: false, refetchOnWindowFocus: false },
   })

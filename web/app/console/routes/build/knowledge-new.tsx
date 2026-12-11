@@ -10,6 +10,7 @@ import { useTranslation } from '@/i18n'
 import { createKnowledgeBase, type KnowledgeVisibility } from '@/services/knowledge-service'
 import { listModels } from '@/services/provider-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const SOURCE_KINDS = ['Web crawl', 'File upload', 'Git sync', 'API push']
 
@@ -32,7 +33,7 @@ export default function ConsoleKnowledgeNew() {
   // workspace serves for embeddings is offered, and none means "choose when
   // creating the first index".
   const modelsQuery = useQuery({
-    queryKey: ['console', 'models', 'embedding'],
+    queryKey: queryKeys.console('models', 'embedding'),
     queryFn: () => listModels(),
     options: { retry: false, refetchOnWindowFocus: false },
   })

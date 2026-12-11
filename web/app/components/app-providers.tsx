@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Toaster } from 'sonner'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Any successful write may change a figure the shell shows on every page:
@@ -12,8 +13,8 @@ import { Toaster } from 'sonner'
 const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['console', 'counts'] })
-      void queryClient.invalidateQueries({ queryKey: ['console', 'panel'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.console('counts') })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.console('panel') })
     },
   }),
 })

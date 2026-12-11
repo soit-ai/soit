@@ -33,6 +33,7 @@ import {
   type ImportLineError,
 } from '@/services/evaluation-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const EMPTY_FORM = { name: '', subject_id: '', description: '' }
 
@@ -56,12 +57,12 @@ export default function ConsoleEvaluations() {
   const [createdId, setCreatedId] = useState<string | null>(null)
 
   const datasetsQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'datasets', status],
+    queryKey: queryKeys.console('evaluations', 'datasets', status),
     queryFn: () => listDatasets({ status, limit: 200 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const agentsQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'agents'],
+    queryKey: queryKeys.console('evaluations', 'agents'),
     queryFn: () => getAgentWorkbench({ page_size: 100 }),
     options: { enabled: creating, retry: false, refetchOnWindowFocus: false },
   })

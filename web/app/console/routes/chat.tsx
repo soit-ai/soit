@@ -23,6 +23,7 @@ import {
   updateThread,
 } from '@/services/thread-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const PAGE_SIZE = 50
 
@@ -58,7 +59,7 @@ export default function ConsoleChat() {
   const [selectedThread, setSelectedThread] = useState<string | null>(threadId || null)
 
   const threadsQuery = useQuery({
-    queryKey: ['console', 'chat', 'threads', agentId],
+    queryKey: queryKeys.console('chat', 'threads', agentId),
     queryFn: () => listThreads({ page_size: PAGE_SIZE, agent_id: agentId }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -67,7 +68,7 @@ export default function ConsoleChat() {
   const activeThreadId = selectedThread || threads[0]?.id || ''
 
   const threadQuery = useQuery({
-    queryKey: ['console', 'chat', 'thread', activeThreadId],
+    queryKey: queryKeys.console('chat', 'thread', activeThreadId),
     queryFn: () => getThread(activeThreadId),
     options: { enabled: Boolean(activeThreadId), retry: false, refetchOnWindowFocus: false },
   })

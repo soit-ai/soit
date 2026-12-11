@@ -28,6 +28,7 @@ import {
   type TaskControlResponse,
   type TaskEvent,
 } from '@/services/task-service'
+import { queryKeys } from '@/lib/query-keys'
 
 type EventTone = 'plain' | 'brand' | 'ok' | 'warn'
 
@@ -130,7 +131,7 @@ export default function ConsoleTaskDetail() {
   const navigate = useConsoleNavigate()
 
   const detailQuery = useQuery({
-    queryKey: ['console', 'task-detail', id],
+    queryKey: queryKeys.console('task-detail', id),
     queryFn: () => getTask(id as string),
     options: {
       enabled: Boolean(id),
@@ -151,7 +152,7 @@ export default function ConsoleTaskDetail() {
   const deadlineLabel = useDeadlineLabel()
   const { label: memberLabel } = useApprovalMembers(true)
   const approvalsQuery = useQuery({
-    queryKey: ['console', 'task-detail', id, 'approvals'],
+    queryKey: queryKeys.console('task-detail', id, 'approvals'),
     queryFn: () => listApprovals({ task_id: id as string, status: 'pending', page_size: 10 }),
     options: { enabled: Boolean(id), retry: false, refetchOnWindowFocus: false },
   })

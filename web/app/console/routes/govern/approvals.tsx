@@ -38,6 +38,7 @@ import {
   type ApprovalResponse,
 } from '@/services/observe-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const PAGE_SIZE = 50
 
@@ -75,7 +76,7 @@ export default function ConsoleApprovals() {
 
   const pendingCursor = usePageCursor()
   const pendingQuery = useQuery({
-    queryKey: ['console', 'approvals', 'pending', pendingCursor.pageToken],
+    queryKey: queryKeys.console('approvals', 'pending', pendingCursor.pageToken),
     queryFn: () =>
       listApprovals({ status: 'pending', page_token: pendingCursor.pageToken, page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
@@ -84,7 +85,7 @@ export default function ConsoleApprovals() {
   // The API filters by a single status, so the decided view merges the four
   // terminal states rather than asking for "everything that is not pending".
   const decidedQuery = useQuery({
-    queryKey: ['console', 'approvals', 'decided'],
+    queryKey: queryKeys.console('approvals', 'decided'),
     queryFn: async () => {
       const outcomes = await Promise.all(
         (['approved', 'rejected', 'canceled', 'expired'] as const).map((status) =>

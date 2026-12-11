@@ -14,6 +14,7 @@ import {
 } from '@/services/identity-service'
 import { useUserStore } from '@/stores/user'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** The grant resource a restricted knowledge document is opened by. */
 export const KNOWLEDGE_DOCUMENT_RESOURCE = 'knowledge_document'
@@ -48,13 +49,13 @@ export function DocumentAccessModal({
     (typeof window === 'undefined' ? '' : localStorage.getItem('workspace_id') || '')
 
   const grantsQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'document-grants', grantResourceId],
+    queryKey: queryKeys.console('knowledge', 'document-grants', grantResourceId),
     queryFn: () =>
       listWorkspaceResourceGrants({ resource_type: KNOWLEDGE_DOCUMENT_RESOURCE, resource_id: grantResourceId }),
     options: { enabled: open && restricted, retry: false, refetchOnWindowFocus: false },
   })
   const membersQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'members', workspaceId],
+    queryKey: queryKeys.console('knowledge', 'members', workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
     options: { enabled: open && restricted && Boolean(workspaceId), retry: false, refetchOnWindowFocus: false },
   })

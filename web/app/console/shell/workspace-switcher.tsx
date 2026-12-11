@@ -7,6 +7,7 @@ import { useQuery } from '@/hooks/use-query'
 import { useTranslation } from '@/i18n'
 import { listMyWorkspaces } from '@/services/identity-service'
 import { useUserStore } from '@/stores/user'
+import { queryKeys } from '@/lib/query-keys'
 
 interface WorkspaceSwitcherProps {
   workspaceId: string
@@ -37,7 +38,7 @@ export function WorkspaceSwitcher({ workspaceId, label, environment }: Workspace
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   const workspaces = useQuery({
-    queryKey: ['console', 'shell', 'my-workspaces'],
+    queryKey: queryKeys.console('shell', 'my-workspaces'),
     queryFn: () => listMyWorkspaces({ suppressErrorToast: true }),
     options: { enabled: open, retry: false, refetchOnWindowFocus: false },
   })

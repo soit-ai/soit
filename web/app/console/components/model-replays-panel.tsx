@@ -20,6 +20,7 @@ import {
   type ModelReplaySide,
 } from '@/services/evaluation-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 interface ReplayForm {
   modelRef: string
@@ -85,12 +86,12 @@ export function ModelReplaysPanel({ options }: { options: VirtualModelTargetOpti
   const [openId, setOpenId] = useState<string | null>(null)
 
   const replaysQuery = useQuery({
-    queryKey: ['console', 'models', 'replays'],
+    queryKey: queryKeys.console('models', 'replays'),
     queryFn: () => listModelReplays({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const detailQuery = useQuery({
-    queryKey: ['console', 'models', 'replays', openId],
+    queryKey: queryKeys.console('models', 'replays', openId),
     queryFn: () => getModelReplay(openId as string, { suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false, enabled: openId != null },
   })

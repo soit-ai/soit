@@ -22,6 +22,7 @@ import { resolveSafeAuthRedirect, storeAuthTokens } from '@/utils/auth-session'
 import { storage } from '@/utils/storage'
 
 import { AuthError, AuthSubmit, FieldError, lockoutMinutes } from './auth-controls'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Sign-in (v13 prototype: signin.html).
@@ -65,7 +66,7 @@ export const LoginForm = () => {
   }
 
   const capabilities = useQuery({
-    queryKey: ['auth', 'capabilities'],
+    queryKey: queryKeys.auth('capabilities'),
     queryFn: () => getAuthCapabilities({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -46,6 +46,7 @@ import {
   type RunSource,
 } from '@/services/run-service'
 import { downloadLedgerExport, type LedgerExportKind } from '@/services/ledger-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES = ['1h', '24h', '7d', '30d'] as const
 type RunRange = (typeof RANGES)[number]
@@ -195,22 +196,22 @@ export default function ConsoleRuns() {
   const exportMutation = useLedgerExport('runs', startedAfter)
 
   const runsQuery = useQuery({
-    queryKey: ['console', 'runs', listParams],
+    queryKey: queryKeys.console('runs', listParams),
     queryFn: () => listRuns(listParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const costSummaryQuery = useQuery({
-    queryKey: ['console', 'runs', 'cost-summary', costParams],
+    queryKey: queryKeys.console('runs', 'cost-summary', costParams),
     queryFn: () => getRunCostSummary(costParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const costByProviderQuery = useQuery({
-    queryKey: ['console', 'runs', 'cost-provider', costParams],
+    queryKey: queryKeys.console('runs', 'cost-provider', costParams),
     queryFn: () => getRunCostByProvider(costParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const costByModelQuery = useQuery({
-    queryKey: ['console', 'runs', 'cost-model', costParams],
+    queryKey: queryKeys.console('runs', 'cost-model', costParams),
     queryFn: () => getRunCostByModel(costParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -219,7 +220,7 @@ export default function ConsoleRuns() {
     [costParams],
   )
   const costByDayQuery = useQuery({
-    queryKey: ['console', 'runs', 'cost-day', costByDayParams],
+    queryKey: queryKeys.console('runs', 'cost-day', costByDayParams),
     queryFn: () => getRunCostByDay(costByDayParams),
     options: { retry: false, refetchOnWindowFocus: false },
   })

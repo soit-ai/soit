@@ -17,6 +17,7 @@ import { storeAuthTokens } from '@/utils/auth-session'
 import { storage } from '@/utils/storage'
 
 import { AuthError, AuthSubmit, FieldError, lockoutMinutes } from './auth-controls'
+import { queryKeys } from '@/lib/query-keys'
 
 type RegisterFormValues = RegisterRequest & { confirmPassword: string }
 
@@ -38,7 +39,7 @@ export const RegisterForm = () => {
   const invitationToken = searchParams.get('invitation') || ''
   const setCurrentUser = useUserStore((state) => state.setCurrentUser)
   const capabilities = useQuery({
-    queryKey: ['auth', 'capabilities'],
+    queryKey: queryKeys.auth('capabilities'),
     queryFn: () => getAuthCapabilities({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

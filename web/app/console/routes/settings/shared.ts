@@ -5,6 +5,7 @@ import { getDiagnosticsSnapshot } from '@/services/diagnostics-service'
 import { getCurrentUser, getWorkspace, listWorkspaceMembers } from '@/services/identity-service'
 import { useUserStore } from '@/stores/user'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** A failed write reports the server's reason, or the fallback when it gave none. */
 export const onWriteError = (fallback: string) => (error: unknown) => {
@@ -20,7 +21,7 @@ export const onWriteError = (fallback: string) => (error: unknown) => {
  */
 export function useSettingsIdentity(fetchUser: boolean) {
   const userQuery = useQuery({
-    queryKey: ['console', 'settings', 'me'],
+    queryKey: queryKeys.console('settings', 'me'),
     queryFn: () => getCurrentUser(),
     options: {
       enabled: fetchUser,
@@ -42,7 +43,7 @@ export function useSettingsIdentity(fetchUser: boolean) {
 /** The workspace's members: the Team list, the Billing seat count and the API pane's principal owners. */
 export function useMembersQuery(workspaceId: string) {
   return useQuery({
-    queryKey: ['console', 'settings', 'members', workspaceId],
+    queryKey: queryKeys.console('settings', 'members', workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
     options: {
       enabled: Boolean(workspaceId),
@@ -55,7 +56,7 @@ export function useMembersQuery(workspaceId: string) {
 /** Account renames the workspace; Security sets its policies. */
 export function useWorkspaceQuery(workspaceId: string) {
   return useQuery({
-    queryKey: ['console', 'settings', 'workspace', workspaceId],
+    queryKey: queryKeys.console('settings', 'workspace', workspaceId),
     queryFn: () => getWorkspace(workspaceId),
     options: {
       enabled: Boolean(workspaceId),
@@ -68,7 +69,7 @@ export function useWorkspaceQuery(workspaceId: string) {
 /** The runtime's diagnostics snapshot, fetched by About and read from the cache elsewhere. */
 export function useDiagnosticsQuery(fetch: boolean) {
   return useQuery({
-    queryKey: ['console', 'settings', 'diagnostics'],
+    queryKey: queryKeys.console('settings', 'diagnostics'),
     queryFn: () => getDiagnosticsSnapshot(),
     options: { enabled: fetch, retry: false, refetchOnWindowFocus: false },
   })

@@ -24,6 +24,7 @@ import { getWorkflowWorkbench } from '@/services/workflow-service'
 import { catColor, compactNumber, money, percent, relativeTime } from '../adapters/palette'
 import { useSubjectNames } from '../adapters/subject-names'
 import type { ConsoleCountKey, ConsolePillar, PanelSlot } from './panel-config'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * The side panel's policy figure.
@@ -187,54 +188,54 @@ export function useConsolePanelData(
   const isSettings = pillar === 'settings'
 
   const agents = useQuery({
-    queryKey: ['console', 'counts', 'agents'],
+    queryKey: queryKeys.console('counts', 'agents'),
     queryFn: () => getAgentWorkbench({ page_size: 20 }),
     options: { ...SHARED, enabled: isBuild },
   })
   const workflows = useQuery({
-    queryKey: ['console', 'counts', 'workflows'],
+    queryKey: queryKeys.console('counts', 'workflows'),
     queryFn: () => getWorkflowWorkbench({ page_size: 20 }),
     options: { ...SHARED, enabled: isBuild },
   })
   const knowledge = useQuery({
-    queryKey: ['console', 'counts', 'knowledge'],
+    queryKey: queryKeys.console('counts', 'knowledge'),
     queryFn: () => getKnowledgeWorkbench({ page_size: 20 }),
     options: { ...SHARED, enabled: isBuild },
   })
   const plugins = useQuery({
-    queryKey: ['console', 'counts', 'plugins'],
+    queryKey: queryKeys.console('counts', 'plugins'),
     queryFn: () => listPlugins({ page_size: 100 }),
     options: { ...SHARED, enabled: isBuild },
   })
   const models = useQuery({
-    queryKey: ['console', 'counts', 'models'],
+    queryKey: queryKeys.console('counts', 'models'),
     queryFn: () => getModelWorkbenchOverview(),
     options: { ...SHARED, enabled: isBuild },
   })
 
   const tasks = useQuery({
-    queryKey: ['console', 'counts', 'tasks'],
+    queryKey: queryKeys.console('counts', 'tasks'),
     queryFn: () => getTaskWorkbench({ page_size: 1 }),
     options: { ...SHARED, enabled: isExecute },
   })
   const deadLetters = useQuery({
-    queryKey: ['console', 'counts', 'dead-letters'],
+    queryKey: queryKeys.console('counts', 'dead-letters'),
     queryFn: () => listDeadLetters({ limit: 100 }),
     options: { ...SHARED, enabled: isExecute },
   })
 
   const approvals = useQuery({
-    queryKey: ['console', 'counts', 'approvals'],
+    queryKey: queryKeys.console('counts', 'approvals'),
     queryFn: () => listApprovals({ status: 'pending', page_size: 100 }),
     options: { ...SHARED, enabled: isGovern || isExecute },
   })
   const secrets = useQuery({
-    queryKey: ['console', 'counts', 'secrets'],
+    queryKey: queryKeys.console('counts', 'secrets'),
     queryFn: () => listSecrets({ limit: 200 }),
     options: { ...SHARED, enabled: isGovern },
   })
   const audits = useQuery({
-    queryKey: ['console', 'panel', 'audits'],
+    queryKey: queryKeys.console('panel', 'audits'),
     queryFn: () => listRunAudits({ page_size: 2 }),
     options: { ...SHARED, enabled: isGovern },
   })
@@ -242,7 +243,7 @@ export function useConsolePanelData(
   // One call answers the whole Today group: run volume, pass rate and spend
   // over the same window, counted server-side rather than sampled.
   const today = useQuery({
-    queryKey: ['console', 'panel', 'today'],
+    queryKey: queryKeys.console('panel', 'today'),
     queryFn: () =>
       getRunWindowSummary({ since: new Date(Date.now() - DAY_MS).toISOString() }),
     options: { ...SHARED, enabled: isOverview },
@@ -251,17 +252,17 @@ export function useConsolePanelData(
   // Three counted reads. Each asks for one row and the total, so the figure
   // costs a count query rather than a page of rows nobody renders.
   const runCount = useQuery({
-    queryKey: ['console', 'panel', 'run-count'],
+    queryKey: queryKeys.console('panel', 'run-count'),
     queryFn: () => listRuns({ page_size: 1, with_total: true }),
     options: { ...SHARED, enabled: isObserve },
   })
   const spanCount = useQuery({
-    queryKey: ['console', 'panel', 'span-count'],
+    queryKey: queryKeys.console('panel', 'span-count'),
     queryFn: () => listRunSteps({ page_size: 1, with_total: true }),
     options: { ...SHARED, enabled: isObserve },
   })
   const egressBlocks = useQuery({
-    queryKey: ['console', 'counts', 'egress-blocks'],
+    queryKey: queryKeys.console('counts', 'egress-blocks'),
     queryFn: () =>
       getEgressBlockSummary({ since: new Date(Date.now() - DAY_MS).toISOString() }),
     options: { ...SHARED, enabled: isGovern },
@@ -269,45 +270,45 @@ export function useConsolePanelData(
   // The identifier of the policy in force. Derived from the policy content,
   // so it is the same identifier recorded on every request the policy refuses.
   const policyBundle = useQuery({
-    queryKey: ['console', 'counts', 'policy-bundle'],
+    queryKey: queryKeys.console('counts', 'policy-bundle'),
     queryFn: () => getPolicyBundle(),
     options: { ...SHARED, enabled: isGovern },
   })
   const draftReviews = useQuery({
-    queryKey: ['console', 'panel', 'draft-reviews'],
+    queryKey: queryKeys.console('panel', 'draft-reviews'),
     queryFn: () => listDraftsAwaitingReview({ limit: 5 }, { suppressErrorToast: true }),
     options: { ...SHARED, enabled: isBuild },
   })
   // Personal shortcuts. Both are per-user and per-workspace, so they follow
   // the same cache rules as the rest of the panel.
   const savedViews = useQuery({
-    queryKey: ['console', 'panel', 'saved-views'],
+    queryKey: queryKeys.console('panel', 'saved-views'),
     queryFn: () => listSavedViews(undefined, { suppressErrorToast: true }),
     options: { ...SHARED, enabled: isObserve },
   })
   const pins = useQuery({
-    queryKey: ['console', 'panel', 'pins'],
+    queryKey: queryKeys.console('panel', 'pins'),
     queryFn: () => listPins({ suppressErrorToast: true }),
     options: { ...SHARED, enabled: isOverview },
   })
 
   const schedules = useQuery({
-    queryKey: ['console', 'counts', 'schedules'],
+    queryKey: queryKeys.console('counts', 'schedules'),
     queryFn: () => listSchedules({ limit: 100 }, { suppressErrorToast: true }),
     options: { ...SHARED, enabled: isExecute },
   })
   const evaluationDatasets = useQuery({
-    queryKey: ['console', 'counts', 'evaluation-datasets'],
+    queryKey: queryKeys.console('counts', 'evaluation-datasets'),
     queryFn: () => listDatasets({ limit: 200 }, { suppressErrorToast: true }),
     options: { ...SHARED, enabled: isObserve },
   })
   const grants = useQuery({
-    queryKey: ['console', 'counts', 'grants'],
+    queryKey: queryKeys.console('counts', 'grants'),
     queryFn: () => listWorkspaceResourceGrants({ limit: 500 }),
     options: { ...SHARED, enabled: isGovern },
   })
   const auditCount = useQuery({
-    queryKey: ['console', 'panel', 'audit-count'],
+    queryKey: queryKeys.console('panel', 'audit-count'),
     queryFn: () =>
       listRunAudits({
         since: new Date(Date.now() - DAY_MS).toISOString(),
@@ -319,18 +320,18 @@ export function useConsolePanelData(
 
   // Team and API keys have real services, so they are read rather than faked.
   const members = useQuery({
-    queryKey: ['console', 'counts', 'members', workspaceId],
+    queryKey: queryKeys.console('counts', 'members', workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
     options: { ...SHARED, enabled: isSettings && !!workspaceId },
   })
   const apiKeys = useQuery({
-    queryKey: ['console', 'counts', 'api-keys'],
+    queryKey: queryKeys.console('counts', 'api-keys'),
     queryFn: () => listApiKeys({ page_size: 100 }),
     options: { ...SHARED, enabled: isSettings },
   })
 
   const threads = useQuery({
-    queryKey: ['console', 'counts', 'threads'],
+    queryKey: queryKeys.console('counts', 'threads'),
     queryFn: () => listThreads({ page_size: 100 }),
     options: { ...SHARED, enabled: isChat },
   })
@@ -338,7 +339,7 @@ export function useConsolePanelData(
   // The panel's "Live" group is a running-runs list, so it must not be served
   // from the minute-long cache the rest of the panel uses.
   const liveRuns = useQuery({
-    queryKey: ['console', 'panel', 'live-runs'],
+    queryKey: queryKeys.console('panel', 'live-runs'),
     queryFn: () => listRuns({ status: 'running', page_size: 3 }),
     options: {
       retry: false,

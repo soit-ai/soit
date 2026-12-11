@@ -31,6 +31,7 @@ import {
   type ExpectedFeatures,
 } from '@/services/evaluation-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const PAGE_SIZE = 25
 const INPUT_MODES: CaseFormState['inputMode'][] = ['text', 'json']
@@ -93,7 +94,7 @@ export function EvaluationCasesPanel({ dataset }: { dataset: Dataset }) {
 
   const page = tokens.length - 1
   const casesQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'cases', dataset.id, query, page, tokens[page] ?? null],
+    queryKey: queryKeys.console('evaluations', 'cases', dataset.id, query, page, tokens[page] ?? null),
     queryFn: () =>
       listDatasetCases(
         dataset.id,

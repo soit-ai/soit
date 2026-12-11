@@ -45,6 +45,7 @@ import {
   type WorkflowWorkbenchRow,
 } from '@/services/workflow-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type WfTab = 'all' | 'publish' | 'archived'
 type WfFilter = 'all' | 'published' | 'draft'
@@ -71,7 +72,7 @@ export default function ConsoleWorkflows() {
 
   const cursor = usePageCursor()
   const workbenchQuery = useQuery({
-    queryKey: ['console', 'workflows', 'workbench', cursor.pageToken],
+    queryKey: queryKeys.console('workflows', 'workbench', cursor.pageToken),
     queryFn: () => getWorkflowWorkbench({ page_token: cursor.pageToken, page_size: PAGE_SIZE }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

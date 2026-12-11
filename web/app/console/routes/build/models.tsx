@@ -51,6 +51,7 @@ import {
 } from '@/services/provider-service'
 import type { ProviderConfig } from '@/features/model-config/types'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 type MdTab = 'providers' | 'library' | 'virtual' | 'replays' | 'usage'
 type MdFilter = 'all' | 'chat' | 'embedding' | 'rerank'
@@ -120,14 +121,14 @@ export default function ConsoleModels() {
   // tiles and the tab bar on every tab; the two list queries only run for the
   // tab that renders them.
   const overviewQuery = useQuery({
-    queryKey: ['console', 'models', 'overview'],
+    queryKey: queryKeys.console('models', 'overview'),
     queryFn: () => getModelWorkbenchOverview(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   // The Library tab needs the provider list too — a new model has to be filed
   // under one — so both write tabs load it.
   const providersQuery = useQuery({
-    queryKey: ['console', 'models', 'providers'],
+    queryKey: queryKeys.console('models', 'providers'),
     queryFn: () => getModelWorkbenchProviders({ page_size: PAGE_SIZE }),
     options: {
       retry: false,
@@ -136,7 +137,7 @@ export default function ConsoleModels() {
     },
   })
   const modelsQuery = useQuery({
-    queryKey: ['console', 'models', 'library'],
+    queryKey: queryKeys.console('models', 'library'),
     queryFn: () => getModelWorkbenchModels({ page_size: PAGE_SIZE }),
     options: {
       retry: false,
@@ -147,7 +148,7 @@ export default function ConsoleModels() {
   // The kind and adapter-backend choices are whatever the deployment reports;
   // only fetched while a provider dialog is open.
   const presetsQuery = useQuery({
-    queryKey: ['console', 'models', 'support-matrix'],
+    queryKey: queryKeys.console('models', 'support-matrix'),
     queryFn: () => getProviderSupportMatrix(),
     options: {
       retry: false,

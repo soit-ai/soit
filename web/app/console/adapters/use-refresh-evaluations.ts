@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Refetches everything the Evaluations pages hold. A change to one dataset
@@ -10,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 export function useRefreshEvaluations() {
   const queryClient = useQueryClient()
   return useCallback(
-    () => queryClient.invalidateQueries({ queryKey: ['console', 'evaluations'] }),
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.console('evaluations') }),
     [queryClient],
   )
 }

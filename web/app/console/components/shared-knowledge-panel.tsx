@@ -18,6 +18,7 @@ import {
   type KnowledgeQueryResponse,
 } from '@/services/knowledge-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Build › Knowledge › Shared: knowledge bases other workspaces of the tenant
@@ -31,7 +32,7 @@ export function SharedKnowledgePanel() {
   const [answer, setAnswer] = useState<KnowledgeQueryResponse | null>(null)
 
   const sharedQuery = useQuery({
-    queryKey: ['console', 'knowledge', 'shared'],
+    queryKey: queryKeys.console('knowledge', 'shared'),
     queryFn: () => listSharedKnowledge({ page_size: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

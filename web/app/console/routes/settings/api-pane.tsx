@@ -36,6 +36,7 @@ import {
   type ServicePrincipalRole,
 } from '@/services/identity-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** A key unused for this long is flagged the way the prototype flagged it. */
 const STALE_KEY_MS = 60 * 86_400_000
@@ -88,12 +89,12 @@ export function ApiPane() {
   const membersQuery = useMembersQuery(workspaceId)
 
   const keysQuery = useQuery({
-    queryKey: ['console', 'settings', 'api-keys'],
+    queryKey: queryKeys.console('settings', 'api-keys'),
     queryFn: () => listApiKeys({ page_size: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const principalsQuery = useQuery({
-    queryKey: ['console', 'settings', 'service-principals'],
+    queryKey: queryKeys.console('settings', 'service-principals'),
     queryFn: () => listServicePrincipals({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -29,6 +29,7 @@ import {
   type CostPricingStatus,
   type RunSource,
 } from '@/services/run-service'
+import { queryKeys } from '@/lib/query-keys'
 
 const RANGES: readonly CostRange[] = ['24h', '7d', '30d', 'month']
 const GROUPS: readonly CostGroupBy[] = ['model', 'provider', 'tool', 'api_key', 'user', 'day']
@@ -57,7 +58,7 @@ export default function ConsoleCosts() {
     ...(source ? { source } : {}),
   }
   const reconciliationQuery = useQuery({
-    queryKey: ['console', 'costs', params],
+    queryKey: queryKeys.console('costs', params),
     queryFn: () => getCostReconciliation(params),
     options: { retry: false, refetchOnWindowFocus: false },
   })

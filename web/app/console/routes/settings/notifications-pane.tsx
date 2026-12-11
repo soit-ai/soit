@@ -23,6 +23,7 @@ import {
   type WorkspaceAlertCategory,
 } from '@/services/notification-service'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 const ENDPOINT_KINDS: NotificationEndpointKind[] = [
   'email',
@@ -63,19 +64,19 @@ export function NotificationsPane() {
   const [channelForm, setChannelForm] = useState(EMPTY_CHANNEL_FORM)
 
   const preferencesQuery = useQuery({
-    queryKey: ['console', 'settings', 'notification-preferences'],
+    queryKey: queryKeys.console('settings', 'notification-preferences'),
     queryFn: () => getNotificationPreferences(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   const endpointsQuery = useQuery({
-    queryKey: ['console', 'settings', 'notification-endpoints'],
+    queryKey: queryKeys.console('settings', 'notification-endpoints'),
     queryFn: () => listNotificationEndpoints(),
     options: { retry: false, refetchOnWindowFocus: false },
   })
   // Owners and admins only: anyone else is answered 403, which the panel
   // explains rather than reporting as a failure.
   const channelsQuery = useQuery({
-    queryKey: ['console', 'settings', 'team-channels'],
+    queryKey: queryKeys.console('settings', 'team-channels'),
     queryFn: () => listWorkspaceEndpoints({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

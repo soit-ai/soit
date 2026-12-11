@@ -9,6 +9,7 @@ import { relativeTime } from '../adapters/palette'
 import { useQuery } from '@/hooks/use-query'
 import { useTranslation } from '@/i18n'
 import { getDatasetVersion, listDatasetVersions, type Dataset } from '@/services/evaluation-service'
+import { queryKeys } from '@/lib/query-keys'
 
 /** Added, removed and changed cases between a revision and the one before it. */
 function Changes({ changes }: { changes: { added: number; removed: number; changed: number } }) {
@@ -25,7 +26,7 @@ function Changes({ changes }: { changes: { added: number; removed: number; chang
 function VersionDetail({ datasetId, revision }: { datasetId: string; revision: number }) {
   const { t } = useTranslation()
   const detailQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'version', datasetId, revision],
+    queryKey: queryKeys.console('evaluations', 'version', datasetId, revision),
     queryFn: () => getDatasetVersion(datasetId, revision, { suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
@@ -88,7 +89,7 @@ export function EvaluationVersionsPanel({ dataset }: { dataset: Dataset }) {
   const [selected, setSelected] = useState<number | null>(null)
 
   const versionsQuery = useQuery({
-    queryKey: ['console', 'evaluations', 'versions', dataset.id, dataset.revision],
+    queryKey: queryKeys.console('evaluations', 'versions', dataset.id, dataset.revision),
     queryFn: () => listDatasetVersions(dataset.id, { limit: 200 }, { suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

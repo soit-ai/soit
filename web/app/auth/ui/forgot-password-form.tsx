@@ -8,6 +8,7 @@ import { useTranslation } from '@/i18n'
 import { getAuthCapabilities, requestPasswordReset } from '@/services/auth-service'
 
 import { AuthError, AuthSubmit, FieldError, lockoutMinutes } from './auth-controls'
+import { queryKeys } from '@/lib/query-keys'
 
 /**
  * Password reset (v13 prototype: forgot.html).
@@ -28,7 +29,7 @@ export function ForgotPasswordForm() {
   } = useForm<{ email: string }>()
 
   const capabilities = useQuery({
-    queryKey: ['auth', 'capabilities'],
+    queryKey: queryKeys.auth('capabilities'),
     queryFn: () => getAuthCapabilities({ suppressErrorToast: true }),
     options: { retry: false, refetchOnWindowFocus: false },
   })

@@ -18,6 +18,7 @@ import {
 } from '@/services/observe-service'
 import { useUserStore } from '@/stores/user'
 import { requestErrorMessage } from '@/utils/request'
+import { queryKeys } from '@/lib/query-keys'
 
 /** The history wording of each closing. */
 const ACTION_KEYS = {
@@ -86,7 +87,7 @@ export function useApprovalMembers(enabled: boolean) {
     useUserStore((state) => state.currentUser?.workspace_id) ||
     (typeof window === 'undefined' ? '' : localStorage.getItem('workspace_id') || '')
   const query = useQuery({
-    queryKey: ['console', 'approvals', 'members', workspaceId],
+    queryKey: queryKeys.console('approvals', 'members', workspaceId),
     // Names are a courtesy: without them the ids are shown, and no error.
     queryFn: () => listWorkspaceMembers(workspaceId, { suppressErrorToast: true }),
     options: { enabled: enabled && Boolean(workspaceId), retry: false, refetchOnWindowFocus: false },
@@ -132,7 +133,7 @@ export function ApprovalModal({
   const canCancel = pending && approval.can_cancel !== false
 
   const historyQuery = useQuery({
-    queryKey: ['console', 'approvals', 'decisions', approval.id],
+    queryKey: queryKeys.console('approvals', 'decisions', approval.id),
     queryFn: () => listApprovalDecisions(approval.id),
     options: { enabled: open, retry: false, refetchOnWindowFocus: false },
   })
