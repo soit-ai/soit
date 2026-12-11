@@ -26,8 +26,8 @@
 ## Implementation Notes
 - Boundaries: kernel/ does not depend on modules/; adapters/ contains no business logic; api/ orchestrates only.
 - Database relationships must not use database-level foreign keys; enforce reference integrity in business code and repositories.
-- Backend commands (from app/): `uv sync`, `uv run uvicorn app.main:app`, `uv run pytest`
-- Frontend structure (web/): routes/components/services/stores/hooks/styles/assets/i18n/config
+- Backend commands (from server/): `uv sync`, `uv run uvicorn app.main:app`, `uv run pytest`
+- Frontend structure (web/app/): routes.ts (route table), console/routes (console pages), auth, system, features, components, services, stores, hooks, styles, assets, i18n, config
 - Compatibility: keep existing directories and naming conventions; avoid unrelated dependencies.
 - Code comments and identifiers must be English only; do not use any other language in code.
 
