@@ -15,12 +15,19 @@ from app.api.v1.permissions import (
     require_workspace_governance_ctx,
     require_workspace_read_ctx,
 )
-from app.api.v1.security.dependencies import get_security_service
+from app.api.v1.security.dependencies import (
+    get_effective_policy_service,
+    get_security_service,
+)
 from app.api.v1.security.handlers import SecurityHandlers
 from app.infra.db.pagination import PaginatedResponse
 from app.infra.db.session import get_async_db
 from app.kernel.contracts.context import RequestContext
 from app.kernel.observe.audit_chain import verify_tenant_chain
+from app.modules.security.application.effective_policy import (
+    EffectivePolicyResponse,
+    EffectivePolicyService,
+)
 from app.modules.security.application.schemas import (
     EgressBlockSummaryResponse,
     EgressPolicyAuditResponse,
@@ -229,6 +236,16 @@ class AuditChainResponse(BaseModel):
     last_hash: str
     """The chain's tip, to record outside SOIT; empty when the chain is broken."""
     first_break: AuditChainBreakResponse | None
+
+
+@router.get("/policies/effective", response_model=EffectivePolicyResponse)
+async def get_effective_policy(
+    ctx: RequestContext = Depends(require_workspace_governance_ctx),
+    service: EffectivePolicyService = Depends(get_effective_policy_service),
+) -> EffectivePolicyResponse:
+    """Every rule in force for the workspace, named by the policies decisions record."""
+    del ctx
+    return await service.effective()
 
 
 @router.get("/audit-chain", response_model=AuditChainResponse)

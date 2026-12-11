@@ -14,6 +14,13 @@ record for operators.
 
 ### Added
 
+- `GET /api/v1/security/policies/effective` lists every rule a workspace's
+  gateways decide under in one document: deployment egress and content
+  safety settings, the tenant and workspace policy bundles, the workspace's
+  PII actions and unpriced-call policy, ToolSpec policies, active API keys'
+  allowed tools and models, and active budgets. Each rule is named by the
+  policy its decisions record and carries the reference they cite, and the
+  document has a digest that changes whenever any rule does.
 - Each tenant's audit ledger is a hash chain. A sealer gives every new audit
   row the next position in its tenant's chain and a SHA-256 over the
   previous position's hash and the row's ledger record, and

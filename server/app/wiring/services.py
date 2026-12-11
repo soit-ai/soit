@@ -108,6 +108,7 @@ from app.modules.secrets.application.service import SecretsService
 from app.modules.secrets.infra.repository import SecretRepository
 
 # Security
+from app.modules.security.application.effective_policy import EffectivePolicyService
 from app.modules.security.application.service import SecurityService
 
 # Workflow
@@ -578,6 +579,84 @@ def build_security_service(*, db: AsyncSession, ctx: RequestContext) -> Security
         db=db,
         ctx=ctx,
         identity_policy_scope=DatabaseIdentityPolicyScopePort(db, ctx),
+    )
+
+
+def build_effective_policy_service(*, db: AsyncSession, ctx: RequestContext) -> EffectivePolicyService:
+    """Every rule in force for the caller's workspace, gathered from where each is kept."""
+
+    from app.adapters.tools.catalog import WorkspaceToolCatalog
+    from app.modules.billing.application.budgets import BudgetService
+    from app.modules.identity.infra.safety_overrides import (
+        workspace_pii_actions,
+        workspace_unpriced_call_policy,
+    )
+    from app.modules.security.application.effective_policy import DeploymentPolicy
+
+    container = get_container()
+    tool_port = container.get_tool_port(ctx, trace_writer=TraceWriter(db, ctx))
+    workspace_id = ctx.workspace_id or ""
+
+    async def pii_actions() -> dict[str, str | None]:
+        return await workspace_pii_actions(db, ctx.tenant_id, workspace_id)
+
+    async def unpriced_call_policy() -> str:
+        return await workspace_unpriced_call_policy(db, ctx.tenant_id, workspace_id)
+
+    async def api_keys() -> list[dict[str, Any]]:
+        identity, keys, offset = build_identity_service(db=db), [], 0
+        while page := await identity.list_api_keys(ctx, limit=200, offset=offset):
+            keys.extend(page)
+            offset += len(page)
+        return [
+            {
+                "id": key.id,
+                "name": key.name,
+                "allowed_tools": key.allowed_tools_json,
+                "allowed_models": key.allowed_models_json,
+            }
+            for key in keys
+            if key.status == "active"
+        ]
+
+    async def budgets() -> list[dict[str, Any]]:
+        return [
+            {
+                "id": budget.id,
+                "name": budget.name,
+                "scope_kind": budget.scope_kind,
+                "scope_id": budget.scope_id,
+                "period": budget.period,
+                # Normalized, so the digest does not depend on the column's scale.
+                "amount": format(budget.amount.normalize(), "f"),
+                "currency": budget.currency,
+                "hard_stop": budget.hard_stop,
+                "thresholds": list(budget.thresholds_json),
+            }
+            for budget in await BudgetService(db=db, ctx=ctx).list_budgets()
+            if budget.status == "active"
+        ]
+
+    return EffectivePolicyService(
+        ctx,
+        security=build_security_service(db=db, ctx=ctx),
+        deployment=DeploymentPolicy(
+            egress_enabled=bool(settings.enable_egress_policy),
+            egress_allowlist=list(settings.egress_allowlist),
+            egress_blocklist=list(settings.egress_blocklist),
+            content_safety_enabled=bool(settings.content_safety_enabled),
+            content_safety_provider=settings.content_safety_provider,
+            content_safety_pii_action=settings.content_safety_pii_action,
+            content_safety_secret_action=settings.content_safety_secret_action,
+            content_safety_inspect_inbound=bool(settings.content_safety_inspect_inbound),
+            content_safety_inspect_outbound=bool(settings.content_safety_inspect_outbound),
+            content_safety_fail_closed=bool(settings.content_safety_fail_closed),
+        ),
+        catalog=WorkspaceToolCatalog(db, tool_port if isinstance(tool_port, BuiltinToolRegistrationPort) else None),
+        pii_actions=pii_actions,
+        unpriced_call_policy=unpriced_call_policy,
+        api_keys=api_keys,
+        budgets=budgets,
     )
 
 

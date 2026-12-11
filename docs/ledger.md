@@ -208,6 +208,24 @@ never opened one) has no run to be listed with; the security audit events
 it. The run detail's governance matrix reads its egress row and its
 `policy_decisions` row from these records.
 
+### The rules in force
+
+```
+GET /api/v1/security/policies/effective
+```
+
+The rules a workspace's gateways decide under are kept where each is edited:
+deployment settings, the tenant's and the workspace's policy bundles, the
+workspace's safety settings, each tool's ToolSpec policy, each active API
+key's allowed tools and models, and the workspace's active budgets. This
+endpoint (workspace governance roles) lists them in one document, each rule
+under the `policy` a decision made under it records, with its `source`
+(`deployment`, `tenant`, `workspace`, `tool`, `api_key` or `budget`) and the
+`ref` such a decision cites as `policy_ref`. Usage limits are listed as
+`usage_limit`. The document's `digest` is a SHA-256 over its rules, so two
+documents with the same digest hold the same rules. The endpoint only
+reads; change each rule where it lives.
+
 ## Audit hash chain
 
 Audit rows are never updated or deleted by SOIT, but whoever can write to
