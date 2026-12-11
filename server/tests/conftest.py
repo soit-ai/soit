@@ -16,6 +16,10 @@ import os
 # with `_env_file=None` still see its values, and production-validation tests
 # fail locally while passing in CI, which has no .env.
 os.environ.setdefault("PYTHON_DOTENV_DISABLED", "1")
+# Settings default to production, which the app's startup validates, so a
+# checkout without a .env failed every test that starts the app and left the
+# run waiting on the loop. Tests run as `test`, as CI sets for the job.
+os.environ.setdefault("ENVIRONMENT", "test")
 # LiteLLM downloads its model price and capability map on import unless told
 # otherwise, so tests that read it (image routes, capability presets, prices)
 # would pass or fail with whatever the remote copy says that day. Tests use
