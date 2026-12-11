@@ -55,11 +55,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    project_name: str = "soit"
-    """Project name."""
-    project_description: str = "SOIT is an agent runtime platform for building, operating, and observing AI systems."
-    """Project description."""
-
     environment: str = "production"
     """Environment."""
 
