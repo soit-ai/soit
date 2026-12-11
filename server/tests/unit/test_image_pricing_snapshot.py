@@ -8,7 +8,7 @@ without the shape there is nothing in the row to show the difference.
 
 from decimal import Decimal
 
-from app.kernel.ports.llm.policy import _image_pricing
+from app.kernel.ports.llm.pricing import image_pricing as _image_pricing
 
 
 def _priced() -> dict:

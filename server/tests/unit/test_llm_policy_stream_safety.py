@@ -12,7 +12,8 @@ from app.kernel.ports.llm.interface import (
     ToolCall,
     ToolCallDelta,
 )
-from app.kernel.ports.llm.policy import LLMPolicyGateway, _stream_cut_point
+from app.kernel.ports.llm.policy import LLMPolicyGateway
+from app.kernel.ports.llm.stream_safety import stream_cut_point
 from app.kernel.safety.rules import RuleContentSafetyPort, SafetyAction
 
 TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
@@ -218,11 +219,11 @@ async def test_without_content_safety_the_stream_is_untouched(ctx) -> None:
 
 
 def test_cut_points_keep_tokens_with_dots_whole() -> None:
-    assert _stream_cut_point("Version 1.2.3 is out") is None
-    assert _stream_cut_point("First sentence. Second") == len("First sentence.")
-    assert _stream_cut_point("line one\nline") == len("line one\n")
+    assert stream_cut_point("Version 1.2.3 is out") is None
+    assert stream_cut_point("First sentence. Second") == len("First sentence.")
+    assert stream_cut_point("line one\nline") == len("line one\n")
     jwt_like = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc"
-    assert _stream_cut_point(jwt_like) is None
+    assert stream_cut_point(jwt_like) is None
     long_text = "word " * 100
-    cut = _stream_cut_point(long_text)
+    cut = stream_cut_point(long_text)
     assert cut is not None and long_text[cut - 1] == " "

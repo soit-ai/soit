@@ -397,7 +397,7 @@ async def test_litellm_image_generation_unavailable_without_sdk_fn():
 def test_image_pricing_per_image_and_unpriced_fallback():
     from decimal import Decimal
 
-    from app.kernel.ports.llm.policy import _image_pricing
+    from app.kernel.ports.llm.pricing import image_pricing as _image_pricing
 
     priced = _image_pricing(
         {"currency": "USD", "image": 0.04, "image_unit": "image"},
