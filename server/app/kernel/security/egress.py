@@ -397,13 +397,29 @@ async def check_egress_policy(
         return
 
     # Check if it's an external URL without relying on case-sensitive prefixes.
-    scheme = urlparse(str(url)).scheme.lower()
-    if scheme not in {"http", "https"}:
-        # Not an HTTP URL, allow (might be internal resource)
-        return
-
     parsed_url = urlparse(str(url))
+    scheme = parsed_url.scheme.lower()
     hostname = parsed_url.hostname
+    if scheme not in {"http", "https"}:
+        if not scheme or "://" not in str(url):
+            # Not a network address (a path, a data: or urn: value).
+            return
+        if not hostname:
+            # file:///etc/passwd and the like: a target that names no host
+            # is not something egress policy can allow.
+            raise await _refuse(
+                ctx,
+                resource_ref,
+                url=str(url),
+                domain=f"{scheme}://",
+                reason="scheme_not_allowed",
+                refused="is not allowed: the target names no host",
+                bundles={"tenant_bundle_id": None, "workspace_bundle_id": None},
+                reported_as=reported_as,
+            )
+        # Any other protocol (ws, ftp, redis, postgres, ...) reaches a host
+        # just as HTTP does, and is decided on that host by the same lists.
+
     if hostname:
         host = f"[{hostname}]" if ":" in hostname else hostname
         try:
@@ -501,15 +517,26 @@ async def check_egress_policy(
         )
 
 
-def iter_http_urls(value: Any) -> list[str]:
-    """Return every HTTP(S) URL nested in a transport payload."""
+_NETWORK_URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*://\S*$")
+"""A whole value shaped ``scheme://...``: an address on some network."""
+
+
+def iter_network_urls(value: Any) -> list[str]:
+    """Return every URL with an authority nested in a transport payload.
+
+    HTTP and HTTPS, and every other ``scheme://`` address: ``wss://``,
+    ``ftp://``, ``redis://``, ``postgres://``, ``file:///``. Only a string that
+    is a URL as a whole counts; prose that mentions one does not. An HTTP
+    scheme counts without the slashes (``https:host/path``), as clients
+    accept it.
+    """
     urls: list[str] = []
     if isinstance(value, dict):
         for item in value.values():
-            urls.extend(iter_http_urls(item))
+            urls.extend(iter_network_urls(item))
     elif isinstance(value, list | tuple):
         for item in value:
-            urls.extend(iter_http_urls(item))
+            urls.extend(iter_network_urls(item))
     elif isinstance(value, str):
         try:
             scheme = urlparse(value).scheme.lower()
@@ -517,6 +544,8 @@ def iter_http_urls(value: Any) -> list[str]:
             scheme = ""
         if scheme in {"http", "https"}:
             urls.append(value)
+        elif _NETWORK_URL.match(value.strip()):
+            urls.append(value.strip())
     return urls
 
 

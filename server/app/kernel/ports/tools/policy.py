@@ -55,7 +55,7 @@ from app.kernel.runtime.runs.tool_calls import (
     summarize_tool_payload,
 )
 from app.kernel.runtime.runs.writer import TraceWriter
-from app.kernel.security.egress import check_egress_policy, iter_http_urls
+from app.kernel.security.egress import check_egress_policy, iter_network_urls
 from app.kernel.security.secret_values import scrub_secret_values
 
 
@@ -226,7 +226,7 @@ class ToolPolicyGateway(ToolPort):
         """
         if isinstance(redacted, dict) and "secret_id" in redacted:
             reference = f"secret:{redacted['secret_id']}"
-            return [(url, reference) for url in iter_http_urls(resolved)]
+            return [(url, reference) for url in iter_network_urls(resolved)]
         if isinstance(resolved, dict) and isinstance(redacted, dict):
             return [
                 target
@@ -239,22 +239,11 @@ class ToolPolicyGateway(ToolPort):
                 for item, redacted_item in zip(resolved, redacted, strict=True)
                 for target in self._egress_targets(item, redacted_item)
             ]
-        return [(url, None) for url in iter_http_urls(resolved)]
+        return [(url, None) for url in iter_network_urls(resolved)]
 
     def _first_url(self, value: Any) -> str | None:
-        if isinstance(value, dict):
-            for item in value.values():
-                url = self._first_url(item)
-                if url:
-                    return url
-        if isinstance(value, list):
-            for item in value:
-                url = self._first_url(item)
-                if url:
-                    return url
-        if isinstance(value, str) and value.startswith(("http://", "https://")):
-            return value
-        return None
+        urls = iter_network_urls(value)
+        return urls[0] if urls else None
 
     def _egress_decision(self, tool_ref: str, parameters: dict[str, Any], *, success: bool) -> dict[str, Any] | None:
         url = self._first_url(parameters)

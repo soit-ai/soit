@@ -376,6 +376,12 @@ record for operators.
 
 ### Security
 
+- Egress policy now covers tool arguments addressed by any protocol, not only
+  HTTP. A `wss://`, `ftp://`, `redis://`, `postgres://` or other `scheme://`
+  value is decided on its host by the same allow and block lists, and one
+  that names no host, such as `file:///etc/passwd`, is refused as
+  `scheme_not_allowed`. Before, the pre-check let every non-HTTP address
+  through to the tool.
 - A tool call no longer hands back the secrets it was sent. A value the
   gateway injected from `{"secret_id": "..."}` and the tool echoed (a
   reflected header, an error quoting its request) reads `[secret:<id>]` in

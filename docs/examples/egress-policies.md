@@ -14,9 +14,17 @@ through the same guard: model providers (recorded as
 `model-provider:<slug>`), the HTTP tool adapter, MCP servers and the OAuth
 authorization servers that protect them, plugin HTTP runtimes, the governed
 fetch used for attachments and ingestion, notification delivery, and any tool
-call whose parameters carry a `url`, `endpoint` or `uri`, which the tool
-policy gateway checks before the tool runs. Business code never opens a raw
-client, so there is no second path around the policy.
+call whose arguments carry a network address, which the tool policy gateway
+checks before the tool runs. Business code never opens a raw client, so there
+is no second path around the policy.
+
+The tool policy gateway counts every argument value that is a URL as a whole:
+`http` and `https`, and any other `scheme://` address, such as `wss://`,
+`ftp://`, `redis://` or `postgres://`. A plugin or MCP tool may open any of
+these itself, so their host is decided by the same lists as an HTTP host
+(step 2 below); a value naming no host, such as `file:///etc/passwd`, is
+refused as `scheme_not_allowed`. Prose that mentions a URL, a relative path,
+`data:` and `urn:` values are not network addresses and pass.
 
 ## How a target is evaluated
 
