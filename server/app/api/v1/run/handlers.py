@@ -6,10 +6,12 @@ Run request handlers (thin orchestration).
 import csv
 import io
 from datetime import datetime
+from typing import Unpack
 
 from app.infra.db.pagination import PaginatedResponse, parse_page_params
 from app.kernel.contracts.context import RequestContext
 from app.kernel.runtime.runs.cost_queries import CostEntryFilter
+from app.kernel.runtime.runs.cost_summaries import RunCostFilters
 from app.kernel.runtime.runs.schemas import (
     RunAuditLogResponse,
     RunCostByModelResponse,
@@ -240,35 +242,9 @@ class RunHandlers:
         )
 
     async def summarize_costs(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> RunCostSummaryResponse:
-        """Summarize run costs."""
-        return await self.service.summarize_costs(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs(**filters)
 
     async def summarize_run_window(
         self,
@@ -337,159 +313,29 @@ class RunHandlers:
         )
 
     async def summarize_costs_by_day(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> list[RunCostDailyResponse]:
-        """Summarize run costs by day."""
-        return await self.service.summarize_costs_by_day(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs_by_day(**filters)
 
     async def summarize_costs_by_subject(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        subject_version_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> list[RunCostBySubjectResponse]:
-        """Summarize run costs by subject version."""
-        return await self.service.summarize_costs_by_subject(
-            mode=mode,
-            kind=kind,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            subject_version_id=subject_version_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs_by_subject(**filters)
 
     async def summarize_costs_by_mode(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        kind: str | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> list[RunCostByModeResponse]:
-        """Summarize run costs by mode."""
-        return await self.service.summarize_costs_by_mode(
-            mode=mode,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            kind=kind,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs_by_mode(**filters)
 
     async def summarize_costs_by_provider(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> list[RunCostByProviderResponse]:
-        """Summarize run costs by provider."""
-        return await self.service.summarize_costs_by_provider(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs_by_provider(**filters)
 
     async def summarize_costs_by_model(
-        self,
-        ctx: RequestContext,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
+        self, ctx: RequestContext, **filters: Unpack[RunCostFilters]
     ) -> list[RunCostByModelResponse]:
-        """Summarize run costs by model."""
-        return await self.service.summarize_costs_by_model(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
+        return await self.service.summarize_costs_by_model(**filters)
 
     async def export_runs_csv(
         self,

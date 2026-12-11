@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Unpack
 
 from sqlalchemy import and_, desc, func, select
 
@@ -11,6 +11,7 @@ from app.kernel.runtime.db.models.responses import Response, ResponseEvent
 from app.kernel.runtime.db.models.runs import Run, RunArtifact, RunCostEntry, RunStep
 from app.kernel.runtime.responses.schemas import ResponseEventRead, ToolCallRead
 from app.kernel.runtime.runs.cost_queries import CostEntryFilter, CostLedgerQueries
+from app.kernel.runtime.runs.cost_summaries import RunCostFilters, RunCostSummaries
 from app.kernel.runtime.runs.knowledge_redaction import (
     KnowledgeRedactor,
     redact_step_text,
@@ -39,41 +40,7 @@ from app.kernel.runtime.runs.schemas import (
     RunWindowSummaryResponse,
 )
 from app.kernel.runtime.runs.tool_call_projection import project_run_tool_calls
-from app.kernel.runtime.status import ExecutionStatus
 from app.kernel.security.decisions import POLICY_DECISION_EVENT_TYPE, decision_record
-
-
-def _dimension_sum_columns() -> tuple[Any, ...]:
-    """SUM expressions for the dedicated usage dimension columns.
-
-    Dimensions are never derived from the generic unit/quantity pair, so no
-    cross-unit arithmetic is possible.
-    """
-    return (
-        func.coalesce(func.sum(RunCostEntry.prompt_tokens), 0),
-        func.coalesce(func.sum(RunCostEntry.completion_tokens), 0),
-        func.coalesce(func.sum(RunCostEntry.embedding_count), 0),
-        func.coalesce(func.sum(RunCostEntry.rerank_count), 0),
-        func.coalesce(func.sum(RunCostEntry.latency_ms), 0),
-        func.coalesce(func.sum(RunCostEntry.storage_bytes), 0),
-        func.coalesce(func.sum(RunCostEntry.request_count), 0),
-        func.coalesce(func.sum(RunCostEntry.vector_count), 0),
-    )
-
-
-def _dimension_row_values(row: Any, offset: int = 0) -> dict[str, int]:
-    """Map a result row produced by _dimension_sum_columns to summary kwargs."""
-    return {
-        "tokens_prompt": int(row[offset] or 0),
-        "tokens_completion": int(row[offset + 1] or 0),
-        "embedding_count": int(row[offset + 2] or 0),
-        "rerank_count": int(row[offset + 3] or 0),
-        "ms_total": int(row[offset + 4] or 0),
-        "storage_bytes": int(row[offset + 5] or 0),
-        "request_count": int(row[offset + 6] or 0),
-        "vector_count": int(row[offset + 7] or 0),
-    }
-
 
 
 def _decision_summary(decisions: list[dict[str, Any]], policy: str) -> str:
@@ -1660,129 +1627,31 @@ class RunService:
             )
         return entries
 
-    def _cost_clauses(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-        exclude_sandbox: bool = False,
-    ) -> list:
-        """The WHERE clauses every cost summary shares: cost entries joined to
-        the runs they belong to, narrowed by the same run filters."""
-        clauses = [
-            RunCostEntry.tenant_id == self.ctx.tenant_id,
-            RunCostEntry.workspace_id == self.ctx.workspace_id,
-            RunCostEntry.run_id == Run.id,
-            Run.tenant_id == self.ctx.tenant_id,
-            Run.workspace_id == self.ctx.workspace_id,
-        ]
-        if exclude_sandbox:
-            clauses.append(Run.sandbox.is_(False))
-        if mode:
-            clauses.append(Run.mode == mode)
-        if kind:
-            clauses.append(Run.kind == kind)
-        if subject_kind:
-            clauses.append(Run.subject_kind == subject_kind)
-        if subject_id:
-            clauses.append(Run.subject_id == subject_id)
-        if subject_version_id:
-            clauses.append(Run.subject_version_id == subject_version_id)
-        if subject_version_ids:
-            clauses.append(Run.subject_version_id.in_(subject_version_ids))
-        if status:
-            clauses.append(Run.status == status)
-        if source:
-            clauses.append(Run.source == source)
-        if api_key_id:
-            clauses.append(Run.api_key_id == api_key_id)
-        if started_after:
-            clauses.append(Run.started_at >= started_after)
-        if started_before:
-            clauses.append(Run.started_at <= started_before)
-        return clauses
+    def _costs(self) -> RunCostSummaries:
+        return RunCostSummaries(self.db, self.ctx)
 
-    async def summarize_costs(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        include_sandbox: bool = False,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> RunCostSummaryResponse:
-        """Aggregate cost metrics for runs.
+    async def summarize_costs(self, **filters: Unpack[RunCostFilters]) -> RunCostSummaryResponse:
+        """Usage and spend of the runs ``filters`` select, sandbox runs left out unless asked for."""
+        return await self._costs().total(**filters)
 
-        Rehearsal runs are excluded unless asked for: pre-release regression
-        executes real agents, and counting that spend as production would
-        misstate what the workspace actually cost.
-        """
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-            exclude_sandbox=not include_sandbox,
-        )
+    async def summarize_costs_by_day(self, **filters: Unpack[RunCostFilters]) -> list[RunCostDailyResponse]:
+        return await self._costs().by_day(**filters)
 
-        query = select(*_dimension_sum_columns()).select_from(RunCostEntry).join(Run, RunCostEntry.run_id == Run.id).where(and_(*clauses))
+    async def summarize_costs_by_subject(
+        self, **filters: Unpack[RunCostFilters]
+    ) -> list[RunCostBySubjectResponse]:
+        return await self._costs().by_subject(**filters)
 
-        row = (await self.db.exec(query)).one()
-        return RunCostSummaryResponse(
-            **_dimension_row_values(row),
-            charges=await self._aggregate_charges(clauses),
-        )
+    async def summarize_costs_by_mode(self, **filters: Unpack[RunCostFilters]) -> list[RunCostByModeResponse]:
+        return await self._costs().by_mode(**filters)
 
-    async def _aggregate_charges(self, clauses: list) -> RunChargeSummaryResponse:
-        """Sum priced cost entries by currency under the given run filters.
+    async def summarize_costs_by_provider(
+        self, **filters: Unpack[RunCostFilters]
+    ) -> list[RunCostByProviderResponse]:
+        return await self._costs().by_provider(**filters)
 
-        Usage dimensions and money are reported together because a caller
-        asking "what did this agent cost in the last day" needs both, and
-        splitting them across two endpoints would make the pair inconsistent
-        whenever a run lands between the calls.
-        """
-        query = (
-            select(
-                RunCostEntry.currency,
-                func.count(),
-                func.coalesce(func.sum(RunCostEntry.amount), 0),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses, RunCostEntry.currency.is_not(None), RunCostEntry.amount.is_not(None)))
-            .group_by(RunCostEntry.currency)
-        )
-        amounts: dict[str, Decimal] = {}
-        entry_count = 0
-        for currency, count, total in (await self.db.exec(query)).all():
-            if not currency:
-                continue
-            entry_count += int(count or 0)
-            amounts[str(currency)] = Decimal(str(total or 0))
-        return RunChargeSummaryResponse(entry_count=entry_count, amounts=amounts)
+    async def summarize_costs_by_model(self, **filters: Unpack[RunCostFilters]) -> list[RunCostByModelResponse]:
+        return await self._costs().by_model(**filters)
 
     async def summarize_run_window(
         self,
@@ -1791,52 +1660,16 @@ class RunService:
         until: datetime | None = None,
         include_sandbox: bool = False,
     ) -> RunWindowSummaryResponse:
-        """Summarize the workspace's activity inside one window.
+        return await self._costs().window(since=since, until=until, include_sandbox=include_sandbox)
 
-        The console shows this next to a list it only samples, so every figure
-        is counted rather than derived from the sample. Rehearsal runs stay out
-        unless asked for, matching how cost is reported.
-        """
-        clauses = [
-            Run.tenant_id == self.ctx.tenant_id,
-            Run.workspace_id == self.ctx.workspace_id,
-        ]
-        if not include_sandbox:
-            clauses.append(Run.sandbox.is_(False))
-        if since:
-            clauses.append(Run.started_at >= since)
-        if until:
-            clauses.append(Run.started_at <= until)
-
-        query = (
-            select(Run.status, func.count())
-            .where(and_(*clauses))
-            .group_by(Run.status)
-        )
-        by_status: dict[str, int] = {}
-        for status_value, count in (await self.db.exec(query)).all():
-            by_status[str(status_value)] = int(count or 0)
-
-        succeeded = by_status.get(ExecutionStatus.SUCCEEDED.value, 0)
-        failed = by_status.get(ExecutionStatus.FAILED.value, 0)
-        running = by_status.get(ExecutionStatus.RUNNING.value, 0)
-        settled = succeeded + failed
-        cost_clauses = [
-            RunCostEntry.tenant_id == self.ctx.tenant_id,
-            RunCostEntry.workspace_id == self.ctx.workspace_id,
-            RunCostEntry.run_id == Run.id,
-            *clauses,
-        ]
-        return RunWindowSummaryResponse(
-            since=since,
-            until=until,
-            total=sum(by_status.values()),
-            succeeded=succeeded,
-            failed=failed,
-            running=running,
-            pass_rate=(succeeded / settled) if settled else None,
-            charges=await self._aggregate_charges(cost_clauses),
-        )
+    async def summarize_tool_invocations(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        include_sandbox: bool = False,
+    ) -> list[RunToolInvocationResponse]:
+        return await self._costs().tool_invocations(since=since, until=until, include_sandbox=include_sandbox)
 
     async def list_cost_entries(
         self,
@@ -1866,314 +1699,6 @@ class RunService:
     ) -> CostReconciliationResponse:
         """The ledger's side of a bill check: totals, pricing statuses, unpriced reasons."""
         return await CostLedgerQueries(self.db, self.ctx).reconcile(filters, group_by=group_by)
-
-    async def summarize_costs_by_day(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> list[RunCostDailyResponse]:
-        """Aggregate cost metrics per day."""
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
-
-        day_col = func.date(Run.started_at)
-        query = (
-            select(
-                day_col.label("day"),
-                *_dimension_sum_columns(),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(day_col)
-            .order_by(day_col)
-        )
-
-        rows = list((await self.db.exec(query)).all())
-        results: list[RunCostDailyResponse] = []
-        for row in rows:
-            day = row[0]
-            results.append(
-                RunCostDailyResponse(date=str(day), **_dimension_row_values(row, offset=1))
-            )
-        return results
-
-    async def summarize_costs_by_subject(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        subject_version_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> list[RunCostBySubjectResponse]:
-        """Aggregate cost metrics per subject version."""
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
-
-        query = (
-            select(
-                Run.subject_version_id,
-                *_dimension_sum_columns(),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(Run.subject_version_id)
-            .order_by(Run.subject_version_id)
-        )
-
-        rows = list((await self.db.exec(query)).all())
-        return [
-            RunCostBySubjectResponse(
-                subject_version_id=row[0],
-                **_dimension_row_values(row, offset=1),
-            )
-            for row in rows
-        ]
-
-    async def summarize_costs_by_mode(
-        self,
-        *,
-        mode: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        kind: str | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> list[RunCostByModeResponse]:
-        """Aggregate cost metrics per run mode."""
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
-
-        query = (
-            select(
-                Run.mode,
-                *_dimension_sum_columns(),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(Run.mode)
-            .order_by(Run.mode)
-        )
-
-        rows = list((await self.db.exec(query)).all())
-        return [
-            RunCostByModeResponse(
-                mode=str(row[0]),
-                **_dimension_row_values(row, offset=1),
-            )
-            for row in rows
-        ]
-
-    async def summarize_tool_invocations(
-        self,
-        *,
-        since: datetime | None = None,
-        until: datetime | None = None,
-        include_sandbox: bool = False,
-    ) -> list[RunToolInvocationResponse]:
-        """Count governed tool invocations per tool inside a window.
-
-        The tool policy path writes one cost entry per invocation, so the
-        ledger already knows how often each tool ran; nothing new has to be
-        counted at call time.
-        """
-        clauses = [
-            RunCostEntry.tenant_id == self.ctx.tenant_id,
-            RunCostEntry.workspace_id == self.ctx.workspace_id,
-            RunCostEntry.run_id == Run.id,
-            RunCostEntry.source_port == "tools",
-            RunCostEntry.tool_ref.is_not(None),
-            Run.tenant_id == self.ctx.tenant_id,
-            Run.workspace_id == self.ctx.workspace_id,
-        ]
-        if not include_sandbox:
-            clauses.append(Run.sandbox.is_(False))
-        if since:
-            clauses.append(Run.started_at >= since)
-        if until:
-            clauses.append(Run.started_at <= until)
-
-        query = (
-            select(
-                RunCostEntry.tool_ref,
-                RunCostEntry.provider,
-                func.coalesce(func.sum(RunCostEntry.request_count), 0),
-                func.coalesce(func.sum(RunCostEntry.latency_ms), 0),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(RunCostEntry.tool_ref, RunCostEntry.provider)
-            .order_by(desc(func.coalesce(func.sum(RunCostEntry.request_count), 0)))
-        )
-        return [
-            RunToolInvocationResponse(
-                tool_ref=row[0],
-                provider=row[1],
-                invocations=int(row[2] or 0),
-                ms_total=int(row[3] or 0),
-            )
-            for row in (await self.db.exec(query)).all()
-        ]
-
-    async def summarize_costs_by_provider(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> list[RunCostByProviderResponse]:
-        """Aggregate cost metrics per provider."""
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
-
-        query = (
-            select(
-                RunCostEntry.provider,
-                *_dimension_sum_columns(),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(RunCostEntry.provider)
-            .order_by(RunCostEntry.provider)
-        )
-
-        rows = list((await self.db.exec(query)).all())
-        return [
-            RunCostByProviderResponse(
-                provider=row[0],
-                **_dimension_row_values(row, offset=1),
-            )
-            for row in rows
-        ]
-
-    async def summarize_costs_by_model(
-        self,
-        *,
-        mode: str | None = None,
-        kind: str | None = None,
-        subject_version_id: str | None = None,
-        subject_version_ids: list[str] | None = None,
-        subject_kind: str | None = None,
-        subject_id: str | None = None,
-        status: str | None = None,
-        started_after: datetime | None = None,
-        started_before: datetime | None = None,
-        source: str | None = None,
-        api_key_id: str | None = None,
-    ) -> list[RunCostByModelResponse]:
-        """Aggregate cost metrics per model."""
-        clauses = self._cost_clauses(
-            mode=mode,
-            kind=kind,
-            subject_version_id=subject_version_id,
-            subject_version_ids=subject_version_ids,
-            subject_kind=subject_kind,
-            subject_id=subject_id,
-            status=status,
-            started_after=started_after,
-            started_before=started_before,
-            source=source,
-            api_key_id=api_key_id,
-        )
-
-        query = (
-            select(
-                RunCostEntry.model_ref,
-                *_dimension_sum_columns(),
-            )
-            .select_from(RunCostEntry)
-            .join(Run, RunCostEntry.run_id == Run.id)
-            .where(and_(*clauses))
-            .group_by(RunCostEntry.model_ref)
-            .order_by(RunCostEntry.model_ref)
-        )
-
-        rows = list((await self.db.exec(query)).all())
-        return [
-            RunCostByModelResponse(
-                model_ref=row[0],
-                **_dimension_row_values(row, offset=1),
-            )
-            for row in rows
-        ]
 
     def _summarize_entries(self, entries: list[RunCostEntry]) -> RunCostSummaryResponse:
         summary = RunCostSummaryResponse(

@@ -242,6 +242,10 @@ record for operators.
 
 ### Fixed
 
+- Cost breakdowns by day, subject, mode, provider and model left sandbox
+  (regression rehearsal) runs in while the cost summary they break down left
+  them out, so the two disagreed. Breakdowns now leave them out too, and
+  take `include_sandbox` like the summary.
 - A direct or MCP tool call whose approval was rejected, expired or was
   canceled is closed on the server: the call is rejected and its run
   canceled as `TOOL_APPROVAL_REJECTED`. Before, it stayed waiting for

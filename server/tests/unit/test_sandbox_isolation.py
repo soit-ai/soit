@@ -131,3 +131,22 @@ async def test_sandbox_spend_is_excluded_from_workspace_cost(async_db, ctx: Requ
     # actually cost.
     assert default_summary.tokens_prompt == 10
     assert with_sandbox.tokens_prompt == 100
+
+
+@pytest.mark.asyncio
+async def test_cost_breakdowns_leave_out_what_the_total_leaves_out(async_db, ctx: RequestContext):
+    await _cost(async_db, ctx, run_id="run_real", sandbox=False, tokens=10)
+    await _cost(async_db, ctx, run_id="run_rehearsal", sandbox=True, tokens=90)
+    service = RunService(db=async_db, ctx=ctx)
+
+    total = (await service.summarize_costs()).tokens_prompt
+    for breakdown in (
+        await service.summarize_costs_by_day(),
+        await service.summarize_costs_by_mode(),
+        await service.summarize_costs_by_subject(),
+        await service.summarize_costs_by_provider(),
+        await service.summarize_costs_by_model(),
+    ):
+        assert sum(row.tokens_prompt for row in breakdown) == total == 10
+    rehearsed = await service.summarize_costs_by_mode(include_sandbox=True)
+    assert sum(row.tokens_prompt for row in rehearsed) == 100

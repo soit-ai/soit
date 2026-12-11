@@ -25,6 +25,7 @@ from app.kernel.contracts.context import RequestContext
 from app.kernel.ports.storage.interface import StoragePort
 from app.kernel.runtime.db.models.audit import AuditEvent
 from app.kernel.runtime.runs.cost_queries import CostEntryFilter
+from app.kernel.runtime.runs.cost_summaries import RunCostFilters
 from app.kernel.runtime.runs.knowledge_redaction import redact_knowledge
 from app.kernel.runtime.runs.otlp import build_trace_export, load_trace
 from app.kernel.runtime.runs.schemas import (
@@ -98,6 +99,33 @@ class _CostFilterParams:
 
     def filter(self, *, until_inclusive: bool) -> CostEntryFilter:
         return CostEntryFilter(until_inclusive=until_inclusive, **self.values)
+
+
+def run_cost_filters(
+    mode: str | None = None,
+    kind: str | None = None,
+    subject_kind: str | None = None,
+    subject_id: str | None = None,
+    subject_version_id: str | None = None,
+    status: str | None = None,
+    started_after: datetime | None = None,
+    started_before: datetime | None = None,
+    source: str | None = None,
+    api_key_id: str | None = None,
+) -> RunCostFilters:
+    """The run filters the cost summaries share, from the query string."""
+    return RunCostFilters(
+        mode=mode,
+        kind=kind,
+        subject_kind=subject_kind,
+        subject_id=subject_id,
+        subject_version_id=subject_version_id,
+        status=status,
+        started_after=started_after,
+        started_before=started_before,
+        source=source,
+        api_key_id=api_key_id,
+    )
 
 
 @router.get("/costs/entries", response_model=PaginatedResponse[RunCostEntryResponse])
@@ -179,194 +207,62 @@ async def summarize_tool_invocations(
 
 @router.get("/costs/summary", response_model=RunCostSummaryResponse)
 async def summarize_costs(
-    mode: str | None = None,
-    kind: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs(
-        ctx,
-        mode=mode,
-        kind=kind,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs(ctx, **filters)
 
 
 @router.get("/costs/by-day", response_model=list[RunCostDailyResponse])
 async def summarize_costs_by_day(
-    mode: str | None = None,
-    kind: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs by day."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs_by_day(
-        ctx,
-        mode=mode,
-        kind=kind,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs_by_day(ctx, **filters)
 
 
 @router.get("/costs/by-subject", response_model=list[RunCostBySubjectResponse])
 async def summarize_costs_by_subject(
-    mode: str | None = None,
-    kind: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs by subject version."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs_by_subject(
-        ctx,
-        mode=mode,
-        kind=kind,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs_by_subject(ctx, **filters)
 
 
 @router.get("/costs/by-mode", response_model=list[RunCostByModeResponse])
 async def summarize_costs_by_mode(
-    mode: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    kind: str | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs by mode."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs_by_mode(
-        ctx,
-        mode=mode,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        kind=kind,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs_by_mode(ctx, **filters)
 
 
 @router.get("/costs/by-provider", response_model=list[RunCostByProviderResponse])
 async def summarize_costs_by_provider(
-    mode: str | None = None,
-    kind: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs by provider."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs_by_provider(
-        ctx,
-        mode=mode,
-        kind=kind,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs_by_provider(ctx, **filters)
 
 
 @router.get("/costs/by-model", response_model=list[RunCostByModelResponse])
 async def summarize_costs_by_model(
-    mode: str | None = None,
-    kind: str | None = None,
-    subject_kind: str | None = None,
-    subject_id: str | None = None,
-    subject_version_id: str | None = None,
-    status: str | None = None,
-    started_after: datetime | None = None,
-    started_before: datetime | None = None,
-    source: str | None = None,
-    api_key_id: str | None = None,
+    filters: RunCostFilters = Depends(run_cost_filters),
     ctx: RequestContext = Depends(require_workspace_read_ctx),
     service: RunService = Depends(get_run_service),
 ):
     """Summarize run costs by model."""
-    handlers = RunHandlers(service)
-    return await handlers.summarize_costs_by_model(
-        ctx,
-        mode=mode,
-        kind=kind,
-        subject_kind=subject_kind,
-        subject_id=subject_id,
-        subject_version_id=subject_version_id,
-        status=status,
-        started_after=started_after,
-        started_before=started_before,
-        source=source,
-        api_key_id=api_key_id,
-    )
+    return await RunHandlers(service).summarize_costs_by_model(ctx, **filters)
 
 
 @router.get("", response_model=PaginatedResponse[RunResponse])
