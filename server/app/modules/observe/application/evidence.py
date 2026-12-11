@@ -5,7 +5,9 @@ steps, costs and audit entries in the ledger contract, and beside them the
 tool calls, approvals, citations, content safety findings, policy decisions,
 policy bundle ids and governance matrix the run detail shows. ``manifest.json`` names every
 file with its SHA-256, and ``SHA256SUMS`` lists the same digests in the
-format ``sha256sum -c`` checks.
+format ``sha256sum -c`` checks. ``manifest.sig`` is the deployment's Ed25519
+signature of ``manifest.json``, and ``signing.json`` names the key that made
+it, so a reviewer can tell the bundle came from this deployment unaltered.
 
 The bundle keeps no more content than the run's workspace does: when it
 records metadata only, tool arguments and results, approval details and
@@ -17,6 +19,7 @@ downloaded it, and when, is written to the audit ledger instead.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -46,12 +49,15 @@ from app.kernel.runtime.runs.knowledge_redaction import (
     redacted_step_rows,
 )
 from app.kernel.runtime.runs.service import RunService
+from app.modules.observe.application.evidence_signing import evidence_signer
 from app.modules.observe.domain.models import ApprovalRequest
 
 logger = logging.getLogger(__name__)
 
 EVIDENCE_SCHEMA = "soit.evidence"
-EVIDENCE_VERSION = "1.0"
+EVIDENCE_VERSION = "1.1"
+"""1.1 adds the manifest's signature (``manifest.sig``, ``signing.json``) and
+``policy_decisions.jsonl``."""
 _POLICY_KEYS = frozenset({"tenant_bundle_id", "workspace_bundle_id", "policy_bundle_id"})
 _CITATION_TEXT_KEYS = ("snippet", "text", "title", "source_uri", "section_path")
 # The DOS epoch: fixed entry times make the archive reproducible.
@@ -293,13 +299,22 @@ class RunEvidenceService:
             ],
         }
         manifest_body = _json(manifest)
-        digests = {path: hashlib.sha256(body).hexdigest() for path, (body, _) in files.items()}
-        digests["manifest.json"] = hashlib.sha256(manifest_body).hexdigest()
-        sums = "".join(f"{digests[path]}  {path}\n" for path in sorted(digests)).encode()
+        signer = evidence_signer()
+        signed = {
+            "manifest.sig": base64.b64encode(signer.sign(manifest_body)) + b"\n",
+            "signing.json": _json({**signer.public_description(), "signed": "manifest.json"}),
+        }
+        entries = {
+            **{path: body for path, (body, _) in files.items()},
+            "manifest.json": manifest_body,
+            **signed,
+        }
+        sums = "".join(
+            f"{hashlib.sha256(entries[path]).hexdigest()}  {path}\n" for path in sorted(entries)
+        ).encode()
 
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-            entries = {**{path: body for path, (body, _) in files.items()}, "manifest.json": manifest_body}
             entries["SHA256SUMS"] = sums
             for path in sorted(entries):
                 info = zipfile.ZipInfo(f"evidence-{run.id}/{path}", date_time=_ZIP_TIME)

@@ -14,6 +14,12 @@ record for operators.
 
 ### Added
 
+- Run evidence bundles are signed. `manifest.sig` is the deployment's
+  Ed25519 signature of `manifest.json` and `signing.json` names the key,
+  which `GET /api/v1/runs/evidence/signing-key` publishes, so a reviewer
+  can verify with OpenSSL that a bundle came from the deployment unaltered.
+  The key is `EVIDENCE_SIGNING_KEY`, or derived from `SECRET_KEY` when unset.
+  Bundles are now version `1.1`.
 - Policy decisions are records of their own. When a gateway applies egress
   policy, a key's tool or model list, the secret-reference rule, content
   safety, a budget, the unpriced-call policy or an MCP tool pin, it records

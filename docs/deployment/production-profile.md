@@ -39,6 +39,11 @@ them, which is intended: a silent fallback here is a production incident later.
 | `PLUGIN_SIGNATURE_PUBLIC_KEYS` | Keys trusted to sign plugin packages |
 | `SOIT_PUBLIC_HOSTNAME` | Hostname the gateway obtains a certificate for |
 
+Run evidence bundles are signed with a key derived from `SECRET_KEY` unless
+`EVIDENCE_SIGNING_KEY` names one (an Ed25519 PEM key, or the base64 of its
+seed). Set it if `SECRET_KEY` will rotate and bundles must keep verifying
+against one published key ([evidence bundles](../ledger.md#run-evidence-bundles)).
+
 Knowledge vectors live in PostgreSQL through pgvector, so the PostgreSQL at
 `DATABASE_URL` needs the `vector` extension. The runtime runs
 `CREATE EXTENSION IF NOT EXISTS vector` on first use; on a managed service

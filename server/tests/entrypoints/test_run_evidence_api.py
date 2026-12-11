@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import hashlib
 import io
@@ -145,7 +146,7 @@ async def test_the_bundle_holds_the_runs_evidence_and_checks_itself(async_client
     manifest = json.loads(files["manifest.json"])
     assert (manifest["schema"], manifest["version"], manifest["ledger_schema_version"]) == (
         "soit.evidence",
-        "1.0",
+        "1.1",
         "1.2",
     )
     assert manifest["content_capture"] == "full"
@@ -164,6 +165,57 @@ async def test_the_bundle_holds_the_runs_evidence_and_checks_itself(async_client
     assert (approval["status"], approval["details"]["customer"]) == ("approved", "cust-42")
     assert _jsonl(files["citations.jsonl"])[0]["snippet"] == SNIPPET
     assert json.loads(files["governance.json"])
+
+
+async def test_the_manifest_is_signed_by_the_deployments_key(async_client, async_db, ctx) -> None:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+    run_id = await _governed_run(async_db, ctx)
+
+    files = _open((await async_client.get(f"/api/v1/runs/{run_id}/evidence")).content, run_id)
+    published = (await async_client.get("/api/v1/runs/evidence/signing-key")).json()
+    published = published.get("data", published)
+
+    signing = json.loads(files["signing.json"])
+    assert (signing["algorithm"], signing["signed"]) == ("ed25519", "manifest.json")
+    # The bundle names the key; the deployment vouches for it.
+    assert signing["key_id"] == published["key_id"] and signing["public_key_pem"] == published["public_key_pem"]
+    public_key = load_pem_public_key(published["public_key_pem"].encode())
+    signature = base64.b64decode(files["manifest.sig"])
+    public_key.verify(signature, files["manifest.json"])  # type: ignore[union-attr]
+    with pytest.raises(InvalidSignature):
+        public_key.verify(signature, files["manifest.json"].replace(b'"full"', b'"metadata_only"'))  # type: ignore[union-attr]
+    sums = dict(reversed(line.split("  ", 1)) for line in files["SHA256SUMS"].decode().splitlines())
+    assert {"manifest.sig", "signing.json"} <= set(sums)
+
+
+async def test_a_configured_key_signs_instead_of_the_derived_one(monkeypatch) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding,
+        NoEncryption,
+        PrivateFormat,
+    )
+
+    from app.modules.observe.application.evidence_signing import evidence_signer
+    from app.settings.settings import settings
+
+    derived = evidence_signer()
+    key = Ed25519PrivateKey.generate()
+    pem = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+    seed = base64.b64encode(key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())).decode()
+
+    monkeypatch.setattr(settings, "evidence_signing_key", pem)
+    from_pem = evidence_signer()
+    monkeypatch.setattr(settings, "evidence_signing_key", seed)
+    from_seed = evidence_signer()
+    monkeypatch.setattr(settings, "evidence_signing_key", "bm90IGEga2V5")
+
+    assert derived.source == "derived" and from_pem.source == "configured"
+    assert from_pem.key_id == from_seed.key_id != derived.key_id
+    with pytest.raises(ValueError, match="32-byte seed"):
+        evidence_signer()
 
 
 async def test_an_unchanged_run_gives_the_same_bundle_and_every_download_is_audited(

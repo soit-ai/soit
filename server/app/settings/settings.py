@@ -625,6 +625,13 @@ class Settings(BaseSettings):
     plugin_integrity_required: bool = False
     """Require digest verification for plugin package installs."""
 
+    # Run evidence
+    evidence_signing_key: str | None = None
+    """Ed25519 private key that signs run evidence bundles: a PEM (PKCS#8) key
+    or the base64 of its 32-byte seed. Unset, the key is derived from
+    SECRET_KEY, so bundles are signed with no setup and a SECRET_KEY rotation
+    changes the key; set it to keep one key across rotations."""
+
     # Content safety / PII
     content_safety_enabled: bool = True
     """Inspect content for credentials and personal identifiers."""

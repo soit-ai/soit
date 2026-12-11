@@ -11,6 +11,7 @@ from urllib.parse import quote
 import orjson
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.permissions import require_workspace_read_ctx
@@ -50,6 +51,7 @@ from app.modules.observe.application.evidence import (
     EVIDENCE_VERSION,
     RunEvidenceService,
 )
+from app.modules.observe.application.evidence_signing import evidence_signer
 from app.modules.workflow.application.service import WorkflowService
 
 router = APIRouter()
@@ -631,6 +633,28 @@ async def export_trace_otlp(
             "Cache-Control": "no-store",
         },
     )
+
+
+class EvidenceSigningKeyResponse(BaseModel):
+    """The public half of the key that signs this deployment's evidence bundles."""
+
+    algorithm: str
+    key_id: str
+    public_key: str
+    """The raw Ed25519 public key, base64."""
+    public_key_pem: str
+    source: str
+    """``configured`` (EVIDENCE_SIGNING_KEY) or ``derived`` (from SECRET_KEY)."""
+
+
+@router.get("/evidence/signing-key", response_model=EvidenceSigningKeyResponse)
+async def get_evidence_signing_key(
+    ctx: RequestContext = Depends(require_workspace_read_ctx),
+) -> EvidenceSigningKeyResponse:
+    """The key a bundle's ``manifest.sig`` verifies against."""
+
+    del ctx
+    return EvidenceSigningKeyResponse(**evidence_signer().public_description())
 
 
 @router.get("/{run_id}/stream")

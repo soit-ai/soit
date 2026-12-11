@@ -227,6 +227,8 @@ One run's evidence as a zip a reviewer can take away and check without SOIT:
 | `policy.json` | the policy bundle ids the run's decisions were made under |
 | `governance.json` | the governance evidence matrix of the run detail |
 | `manifest.json` | versions, content capture mode, child runs, and each file's SHA-256, size and record count |
+| `manifest.sig` | the deployment's Ed25519 signature of `manifest.json`, base64 |
+| `signing.json` | the key that signed it: algorithm, key id and public key (raw base64 and PEM) |
 | `SHA256SUMS` | every file's digest, for `sha256sum -c` |
 
 The bundle keeps no more content than the workspace records: under
@@ -241,6 +243,29 @@ so the digest in `X-SOIT-Evidence-SHA256` identifies the evidence. Each
 download is written to the audit ledger as `run.evidence_exported` with that
 digest, but not attached to the run, so downloading does not change the
 evidence. **Evidence bundle** on a run's detail page downloads it.
+
+**Signature.** `SHA256SUMS` shows the files agree with the manifest; the
+signature shows the manifest came from this deployment unaltered. Check the
+key in `signing.json` against the one the deployment publishes at
+`GET /api/v1/runs/evidence/signing-key` (any workspace reader; compare
+`key_id` or `public_key_pem`), then verify with OpenSSL 3:
+
+```bash
+cd evidence-<run_id>
+sha256sum -c SHA256SUMS
+python3 -c 'import json; print(json.load(open("signing.json"))["public_key_pem"], end="")' > signing.pem
+base64 -d manifest.sig > manifest.sig.bin
+openssl pkeyutl -verify -pubin -inkey signing.pem -rawin -in manifest.json -sigfile manifest.sig.bin
+```
+
+The key is `EVIDENCE_SIGNING_KEY` (an Ed25519 PEM key, or the base64 of its
+32-byte seed) or, when that is unset, derived from `SECRET_KEY`: bundles are
+signed with no setup, and rotating `SECRET_KEY` changes the key, after which
+older bundles verify against the key published before the rotation. Keep
+that key, or set `EVIDENCE_SIGNING_KEY` and keep it across rotations.
+Ed25519 signatures are deterministic, so an unchanged run still gives the
+same bundle. Bundles are version `1.1`: `1.0` had no signature and no
+`policy_decisions.jsonl`.
 
 ## Trace export (OTLP)
 
