@@ -178,11 +178,3 @@ To keep using Milvus instead, install SOIT Enterprise and set
 ## Model Provider Support
 
 For the 1.0 ModelHub provider support matrix and live credential spot-check scope, see [docs/model-provider-support.md](model-provider-support.md).
-
-For the 1.0 owner UI spot-check and manual Chain A/B acceptance record, copy `docs/deployment/phase1-manual-acceptance-evidence.example.json` to `docs/deployment/phase1-manual-acceptance-evidence.json`, replace all `evidenceRef` values with real screenshots or command output, then validate it from `server/` with repository-root checks enabled:
-
-```bash
-uv run python scripts/verify_phase1_manual_acceptance.py ../docs/deployment/phase1-manual-acceptance-evidence.json --repo-root ..
-```
-
-The manual acceptance verifier requires unique route screenshot evidence refs, unique desktop/mobile viewport evidence refs per route, unique Chain A/B acceptance evidence refs, and real local evidence files when `--repo-root` is used.

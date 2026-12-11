@@ -114,11 +114,3 @@ uv run python scripts/verify_quickstart_deployment.py ../docs/deployment/quickst
 ## 模型源支持
 
 1.0 ModelHub provider 支持矩阵与真实凭据 spot-check 口径，见 [docs/model-provider-support.md](model-provider-support.md)。
-
-1.0 Owner UI spot-check 与 Chain A/B 手工验收记录，复制 `docs/deployment/phase1-manual-acceptance-evidence.example.json` 为 `docs/deployment/phase1-manual-acceptance-evidence.json`，将所有 `evidenceRef` 替换为真实截图或命令输出后，在 `server/` 下开启仓库根目录校验：
-
-```bash
-uv run python scripts/verify_phase1_manual_acceptance.py ../docs/deployment/phase1-manual-acceptance-evidence.json --repo-root ..
-```
-
-手工验收验证器要求 route 截图 evidenceRef 唯一、每个 route 的 desktop/mobile viewport evidenceRef 唯一、Chain A/B 验收 evidenceRef 唯一；使用 `--repo-root` 时还会要求本地证据文件真实存在。
