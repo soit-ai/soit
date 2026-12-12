@@ -185,3 +185,113 @@ test('a requester who may not approve their own request can still reject it', as
   await row.getByRole('button', { name: 'Details' }).click()
   await expect(page.getByRole('dialog')).toContainText('needs another approver to approve it')
 })
+
+/** A queue whose requests move to the decided view once the server decides them. */
+async function serveDecisions(page: Page) {
+  const decided = new Map<string, Record<string, unknown>>()
+  const sent: Array<{ id: string; body: Record<string, unknown> }> = []
+  await page.route('**/api/v1/observe/approvals?**', (route) => {
+    const status = new URL(route.request().url()).searchParams.get('status')
+    const items =
+      status === 'pending'
+        ? [mine, someoneElses].filter((row) => !decided.has(row.id))
+        : [...decided.values()].filter((row) => row.status === status)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: ok({ items, next_page_token: null, page_size: 50 }),
+    })
+  })
+  await page.route('**/api/v1/observe/approvals/*/resolve', (route) => {
+    const id = route.request().url().split('/').at(-2) as string
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    sent.push({ id, body })
+    const row = {
+      ...mine,
+      status: body.status,
+      resolved_by: 'user-1',
+      resolution_note: body.resolution_note ?? null,
+      resolved_at: new Date().toISOString(),
+      can_decide: false,
+    }
+    decided.set(id, row)
+    return route.fulfill({ status: 200, contentType: 'application/json', body: ok(row) })
+  })
+  return sent
+}
+
+for (const [button, status, shown] of [
+  ['Approve', 'approved', 'APPROVED'],
+  ['Reject', 'rejected', 'REJECTED'],
+] as const) {
+  test(`${button.toLowerCase()} in the queue decides the request and moves it to decided`, async ({ page }) => {
+    const sent = await serveDecisions(page)
+
+    await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
+    const rows = page.locator('tbody tr')
+    await rows.filter({ hasText: 'Page the checkout on-call' }).getByRole('button', { name: button }).click()
+
+    await expect.poll(() => sent).toEqual([{ id: 'apr_mine', body: { status } }])
+    await expect(rows.filter({ hasText: 'Page the checkout on-call' })).toHaveCount(0)
+    await expect(rows.filter({ hasText: 'Refund the order' })).toHaveCount(1)
+
+    await page.getByRole('tab', { name: /Decided/ }).click()
+    await expect(rows.filter({ hasText: 'Page the checkout on-call' })).toContainText(shown)
+  })
+}
+
+test('a decision the server refuses leaves the request pending and says why', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/v1/observe/approvals/apr_mine/resolve', (route) => {
+    attempts += 1
+    return route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: false,
+        code: 'CONFLICT',
+        message: 'This request was already decided by Bob',
+      }),
+    })
+  })
+
+  await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
+  const row = page.locator('tbody tr').filter({ hasText: 'Page the checkout on-call' })
+  await row.getByRole('button', { name: 'Approve' }).click()
+
+  await expect(page.getByText('This request was already decided by Bob').first()).toBeVisible()
+  expect(attempts).toBe(1)
+  await expect(row).toHaveCount(1)
+  await expect(row.getByRole('button', { name: 'Approve' })).toBeEnabled()
+})
+
+test('the details show the arguments the call would run with', async ({ page }) => {
+  await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
+  await page.locator('tbody tr').filter({ hasText: 'Page the checkout on-call' }).getByRole('button', { name: 'Details' }).click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('plugin:pagerduty.page')
+  await expect(dialog).toContainText('"service": "checkout"')
+})
+
+test('a requester cancels a pending request with a note', async ({ page }) => {
+  const sent = await serveDecisions(page)
+
+  await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
+  await page.locator('tbody tr').filter({ hasText: 'Page the checkout on-call' }).getByRole('button', { name: 'Details' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Note').fill('Paged by phone instead')
+  await dialog.getByRole('button', { name: 'Cancel request' }).click()
+
+  await expect.poll(() => sent).toEqual([
+    { id: 'apr_mine', body: { status: 'canceled', resolution_note: 'Paged by phone instead' } },
+  ])
+  await expect(page.getByText('Request canceled')).toBeVisible()
+})
+
+test('a request links to the run that waits on it', async ({ page }) => {
+  await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
+  await page.locator('tbody tr').filter({ hasText: 'Page the checkout on-call' }).getByRole('link', { name: 'run_1' }).click()
+
+  await expect(page).toHaveURL(/\/observe\/runs\/run_1$/)
+})
