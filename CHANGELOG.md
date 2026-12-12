@@ -14,6 +14,14 @@ record for operators.
 
 ### Added
 
+- **Govern › Gateway** shows who calls the workspace from outside: every API
+  key or signed-in user, per entry (OpenAI, Anthropic, MCP, tools API), with
+  calls, failures, refusals, pending approvals, sessions, spend and last
+  call over the last day, week or month. Each caller opens its own runs,
+  which **Observe › Runs** now also filters by entry. The page lists the
+  connection addresses, now including the Anthropic base URL, and links to
+  the keys, virtual models, budgets, policies and gateway spend that govern
+  these calls.
 - Runs an outside caller opens record the interface it came through as
   `entry`: `openai`, `anthropic`, `mcp` or `tools_api`. `GET /api/v1/runs`
   filters by it, and `GET /api/v1/runs/gateway/callers` counts a window's

@@ -20,6 +20,7 @@ export const CONSOLE_AREAS = [
   'counts',
   'dead-letters',
   'evaluations',
+  'gateway',
   'knowledge',
   'models',
   'notifications',

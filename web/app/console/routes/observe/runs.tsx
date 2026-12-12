@@ -43,6 +43,7 @@ import {
   getRunCostSummary,
   listRuns,
   type RunResponse,
+  type RunEntry,
   type RunSource,
 } from '@/services/run-service'
 import { downloadLedgerExport, type LedgerExportKind } from '@/services/ledger-service'
@@ -117,6 +118,8 @@ export default function ConsoleRuns() {
   const source = searchParams.get('source') || 'all'
   // A key is reached from Settings › API; it has no picker of its own here.
   const apiKeyId = searchParams.get('api_key_id') || undefined
+  // An entry is reached from Govern › Gateway, like a key from Settings › API.
+  const entry = (searchParams.get('entry') as RunEntry | null) || undefined
   const kind = searchParams.get('subject_kind') || 'all'
   const hasToolCall = searchParams.get('has_tool_call') === '1'
   const hasCitation = searchParams.get('has_citation') === '1'
@@ -151,6 +154,7 @@ export default function ConsoleRuns() {
       mode: mode === 'all' ? undefined : mode,
       source: source === 'all' ? undefined : (source as RunSource),
       api_key_id: apiKeyId,
+      entry,
       subject_kind: kind === 'all' ? undefined : kind,
       has_tool_call: hasToolCall || undefined,
       has_citation: hasCitation || undefined,
@@ -165,6 +169,7 @@ export default function ConsoleRuns() {
       mode,
       source,
       apiKeyId,
+      entry,
       kind,
       hasToolCall,
       hasCitation,
@@ -356,6 +361,11 @@ export default function ConsoleRuns() {
           {apiKeyId && (
             <FilterChip active onClick={() => patchParams({ api_key_id: null })}>
               {t('console.runs.filters.apiKey', { id: apiKeyId })}
+            </FilterChip>
+          )}
+          {entry && (
+            <FilterChip active onClick={() => patchParams({ entry: null })}>
+              {t('console.runs.filters.entry', { entry: t(`console.gateway.entryLabels.${entry}`) })}
             </FilterChip>
           )}
           <Select

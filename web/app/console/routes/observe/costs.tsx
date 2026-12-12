@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import {
   ConsoleButton,
@@ -46,7 +47,12 @@ export default function ConsoleCosts() {
   const [range, setRange] = useState<CostRange>('7d')
   const [groupBy, setGroupBy] = useState<CostGroupBy>('model')
   const [status, setStatus] = useState<CostPricingStatus | null>(null)
-  const [source, setSource] = useState<RunSource | null>(null)
+  // ?source= opens the view on one entry, as Govern › Gateway links to it.
+  const [searchParams] = useSearchParams()
+  const [source, setSource] = useState<RunSource | null>(() => {
+    const asked = searchParams.get('source')
+    return asked === 'gateway' || asked === 'platform' ? asked : null
+  })
   // The window is fixed when the range is picked, so refetches and the export
   // read the same rows the table shows.
   const since = useMemo(() => windowStart(range, new Date()), [range])

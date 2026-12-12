@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { toast } from 'sonner'
 
@@ -53,7 +54,8 @@ import type { ProviderConfig } from '@/features/model-config/types'
 import { requestErrorMessage } from '@/utils/request'
 import { queryKeys } from '@/lib/query-keys'
 
-type MdTab = 'providers' | 'library' | 'virtual' | 'replays' | 'usage'
+const MD_TABS = ['providers', 'library', 'virtual', 'replays', 'usage'] as const
+type MdTab = (typeof MD_TABS)[number]
 type MdFilter = 'all' | 'chat' | 'embedding' | 'rerank'
 
 const PAGE_SIZE = 200
@@ -100,7 +102,12 @@ function numberOrUndefined(value: string): number | undefined {
 
 export default function ConsoleModels() {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<MdTab>('providers')
+  // ?tab= opens a tab directly, as Govern › Gateway links to virtual models.
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState<MdTab>(() => {
+    const asked = searchParams.get('tab')
+    return (MD_TABS as readonly string[]).includes(asked || '') ? (asked as MdTab) : 'providers'
+  })
   const [filter, setFilter] = useState<MdFilter>('all')
   const [search, setSearch] = useState('')
 

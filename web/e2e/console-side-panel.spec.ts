@@ -88,10 +88,10 @@ test('side panel draws the prototype glyph on every primary link', async ({ page
   await page.goto('/govern/approvals', { waitUntil: 'domcontentloaded' })
 
   const links = page.locator('.subnav a.sl')
-  // Approvals, policies, audit, access, secrets and budgets.
-  await expect(links).toHaveCount(6)
+  // Approvals, policies, audit, access, secrets, budgets and gateway.
+  await expect(links).toHaveCount(7)
   // Each carries its own 14px icon, as the prototype does.
-  await expect(page.locator('.subnav a.sl > svg')).toHaveCount(6)
+  await expect(page.locator('.subnav a.sl > svg')).toHaveCount(7)
 })
 
 test('side panel reports health and version from the diagnostics snapshot', async ({ page }) => {

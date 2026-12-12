@@ -17,6 +17,8 @@ export function ClientEndpoints() {
   const origin = apiOrigin(API_BASE_URL, typeof window === 'undefined' ? '' : window.location.origin)
   const rows = [
     { label: t('console.settings.connectPane.openai'), value: `${origin}/v1` },
+    // Anthropic SDKs add /v1/messages to their base URL themselves.
+    { label: t('console.settings.connectPane.anthropic'), value: origin },
     { label: t('console.settings.connectPane.mcp'), value: `${origin}/mcp` },
     { label: t('console.settings.connectPane.tools'), value: `${origin}/api/v1/tools` },
     {

@@ -79,7 +79,7 @@ test('grouping and filters reach the reconciliation request', async ({ page }) =
   await page.getByRole('button', { name: 'API key' }).click()
   await expect(page.locator('tbody tr').first()).toContainText('key_a')
   await page.getByRole('button', { name: /^Unpriced/ }).click()
-  await page.getByRole('button', { name: 'Gateway' }).click()
+  await page.getByRole('button', { name: 'Gateway', exact: true }).click()
 
   await expect.poll(() => seen.at(-1)?.searchParams.get('source')).toBe('gateway')
   const last = seen.at(-1)!

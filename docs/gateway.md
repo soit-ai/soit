@@ -281,9 +281,10 @@ be told apart.
 traffic per entry and caller, the caller being the key or, without one, the
 user: runs, failed runs, runs a policy refused something in, runs waiting
 for approval, distinct sessions and end users, first and last call, and the
-priced amount per currency. **Govern › Gateway** shows it, with the
-connection addresses and the keys, models, budgets and spend the gateway
-uses.
+priced amount per currency. **Govern › Gateway** shows it for the last day,
+week or month, filtered by entry, and opens each caller's runs under
+**Observe › Runs**. Beside it are the connection addresses and links to the
+keys, virtual models, budgets, policies and spend that govern these calls.
 
 ### Tool calls the model makes
 

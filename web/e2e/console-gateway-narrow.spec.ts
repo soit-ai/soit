@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { mockGateway } from './gateway-fixtures'
 import { mockShellApi } from './helpers'
 
 /**
@@ -152,5 +153,14 @@ test('the virtual models tab fits a phone', async ({ page }) => {
   await page.goto('/build/models', { waitUntil: 'domcontentloaded' })
   await page.getByRole('tab', { name: 'Virtual models' }).click()
   await expect(page.getByText('vmodel:support-chat-with-regional-failover')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+})
+
+test('the gateway page fits a phone', async ({ page }) => {
+  await mockGateway(page)
+
+  await page.goto('/govern/gateway', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('gateway-caller-row')).toHaveCount(3)
+
   await expectNoSidewaysScroll(page)
 })

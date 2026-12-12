@@ -300,3 +300,13 @@ export const IconNavBudgets = makeIcon(
   </>,
   14
 )
+
+/** Calls crossing one line in both directions: the gateway. */
+export const IconNavGateway = makeIcon(
+  <>
+    <path d="M12 3v18" />
+    <path d="M3 9h6m-2.5-2.5L9 9l-2.5 2.5" />
+    <path d="M21 15h-6m2.5-2.5L15 15l2.5 2.5" />
+  </>,
+  14
+)

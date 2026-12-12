@@ -35,7 +35,7 @@ app/
 │   │   ├── build/            # Agents, workflows, knowledge, plugins, models
 │   │   ├── execute/          # Tasks, schedules, events
 │   │   ├── observe/          # Runs, traces, evaluations, costs
-│   │   ├── govern/           # Approvals, policies, audit, access, secrets, budgets
+│   │   ├── govern/           # Approvals, policies, audit, access, secrets, budgets, gateway
 │   │   ├── redirects/        # Old URLs forwarded to their console pages
 │   │   ├── overview.tsx      # Workspace overview (index route)
 │   │   ├── chat.tsx          # Threaded chat

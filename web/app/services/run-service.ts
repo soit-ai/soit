@@ -6,6 +6,9 @@ export type { PaginatedResponse } from '@/types/api'
 /** Where a run came from: the console and its agents, or the `/v1` gateway. */
 export type RunSource = 'platform' | 'gateway'
 
+/** The interface an outside caller opened a run through. */
+export type RunEntry = 'openai' | 'anthropic' | 'mcp' | 'tools_api'
+
 /** Narrows runs and their costs to one entry, or to what one key started. */
 export interface RunEntryFilter {
   source?: RunSource
@@ -30,6 +33,8 @@ export interface RunResponse {
   source?: RunSource | string
   /** The API key that started the run, when one did. */
   api_key_id?: string | null
+  /** The interface an outside caller came through; none for platform runs. */
+  entry?: RunEntry | null
   input_summary?: string | null
   output_summary?: string | null
   started_at: string
@@ -355,6 +360,7 @@ export interface RunAuditLogResponse {
 }
 
 export const listRuns = (params?: RunEntryFilter & {
+  entry?: RunEntry
   mode?: string
   kind?: string
   subject_kind?: string
@@ -394,6 +400,29 @@ export const getRunWindowSummary = (params?: {
   include_sandbox?: boolean
 }): Promise<RunWindowSummary> => {
   return get<RunWindowSummary>('/runs/summary/window', params)
+}
+
+/** One outside caller's traffic through one entry inside a window. */
+export interface GatewayCaller {
+  entry: RunEntry
+  /** The key it called with; null when a signed-in user called. */
+  api_key_id?: string | null
+  /** The user who called without a key; null on a key's row. */
+  user_id?: string | null
+  runs: number
+  failed: number
+  /** Runs a policy denied something in: a budget, a key's list, egress. */
+  refused: number
+  waiting_approval: number
+  sessions: number
+  end_users: number
+  first_seen_at?: string | null
+  last_seen_at?: string | null
+  charges: RunChargeSummary
+}
+
+export const listGatewayCallers = (params?: { since?: string; until?: string }): Promise<GatewayCaller[]> => {
+  return get<GatewayCaller[]>('/runs/gateway/callers', params)
 }
 
 export interface RunToolInvocation {

@@ -55,6 +55,7 @@ export default [
       route('access', './console/routes/govern/access.tsx'),
       route('secrets', './console/routes/govern/secrets.tsx'),
       route('budgets', './console/routes/govern/budgets.tsx'),
+      route('gateway', './console/routes/govern/gateway.tsx'),
     ]),
     route('settings/:section?', './console/routes/settings.tsx'),
     // The notification centre predates the rebuild and the prototype has no
