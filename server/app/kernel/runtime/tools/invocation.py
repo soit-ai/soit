@@ -99,6 +99,7 @@ from app.kernel.runtime.runs.tool_payloads import (
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.runtime.status import ApprovalStatus
 from app.kernel.runtime.tools.approval import ToolApprovalGate, evaluate_tool_approval
+from app.kernel.security.decisions import rollback_keeping_decisions
 
 logger = logging.getLogger(__name__)
 
@@ -687,7 +688,8 @@ class ToolInvocationService:
             # raised; the caller is owed the refusal itself (400, 403, ...).
             root = unwrap_retry_error(exc)
             if finish_run:
-                await self.db.rollback()
+                # The refusal's own decisions stay: they are why the run failed.
+                await rollback_keeping_decisions(self.db)
                 await self._settle_run(
                     run_id, root, stored_key=stored_key, lease_owner=lease_owner, resumed=resume_approval
                 )

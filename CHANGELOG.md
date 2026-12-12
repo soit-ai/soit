@@ -242,6 +242,10 @@ record for operators.
 
 ### Fixed
 
+- A tool call refused over MCP or the tool invocation API keeps its policy
+  decision on its run. The refusal rolled back everything the call had
+  written, the decision included, so a budget, unpriced-call, key or
+  secret-reference refusal left the failed run with no record of why.
 - `alembic check` on PostgreSQL no longer reports the regression reports'
   baseline index: a migration renames it to the name the model gives it.
 - Cost breakdowns by day, subject, mode, provider and model left sandbox

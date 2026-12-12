@@ -20,10 +20,15 @@ from __future__ import annotations
 import logging
 from typing import Any, Protocol
 
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
 from app.kernel.contracts.context import RequestContext
 from app.kernel.runtime.db.models.audit import AuditEvent
 
 logger = logging.getLogger(__name__)
+
+_UNCOMMITTED = "soit.uncommitted_policy_decisions"
 
 POLICY_DECISION_EVENT_TYPE = "policy.decision"
 
@@ -104,12 +109,39 @@ async def record_policy_decision(db: _Session | None, ctx: RequestContext, **dec
     if db is None:
         return
     try:
-        db.add(policy_decision_event(ctx, **decision))
+        recorded = policy_decision_event(ctx, **decision)
+        db.add(recorded)
         await db.flush()
     except ValueError:
         raise
     except Exception:
         logger.warning("Could not record a %s decision", decision.get("policy"), exc_info=True)
+        return
+    info = getattr(db, "info", None)
+    if isinstance(info, dict):
+        info.setdefault(_UNCOMMITTED, []).append(recorded)
+
+
+async def rollback_keeping_decisions(db: Any) -> None:
+    """Roll ``db`` back, keeping the policy decisions its transaction recorded.
+
+    A call a gateway refused is rolled back with everything it wrote, but the
+    refusal is what the run's evidence most needs. The decisions are added
+    again, for the commit that closes the run to write.
+    """
+
+    info = getattr(db, "info", None)
+    pending: list[AuditEvent] = info.pop(_UNCOMMITTED, []) if isinstance(info, dict) else []
+    # Read before the rollback, which detaches what the transaction added.
+    kept = [recorded.model_dump() for recorded in pending]
+    await db.rollback()
+    for data in kept:
+        db.add(AuditEvent(**data))
+
+
+@event.listens_for(Session, "after_commit")
+def _forget_committed_decisions(session: Session) -> None:
+    session.info.pop(_UNCOMMITTED, None)
 
 
 def decision_record(event: AuditEvent) -> dict[str, Any]:
