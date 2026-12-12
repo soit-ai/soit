@@ -65,6 +65,10 @@
           "maxLength": 128,
           "description": "The person the calling credential acted for, as the caller named them."
         },
+        "entry": {
+          "enum": ["openai", "anthropic", "mcp", "tools_api", null],
+          "description": "The interface an outside caller opened the run through; null for runs the platform opened."
+        },
         "mode": {
           "type": "string",
           "description": "Domain-specific execution mode (e.g., chat, knowledge_ingest)."

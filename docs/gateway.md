@@ -267,6 +267,24 @@ without spaces, or the call is refused with `400`; a `user` or `user_id`
 field that is not is recorded as `sha256:` and a digest of it, so its calls
 still group and the text itself is not stored.
 
+### Entries and callers
+
+A run an outside caller opens records the interface it came through as
+`entry`: `openai` for the OpenAI-compatible `/v1` routes, `anthropic` for
+`/v1/messages`, `mcp` for tool calls over `/mcp`, and `tools_api` for
+`/api/v1/tools/{ref}/invoke`. Runs the console, agents and workflows open
+have none, and so do runs opened before entries were recorded, which cannot
+be told apart.
+`GET /api/v1/runs?entry=mcp` lists one entry's runs.
+
+`GET /api/v1/runs/gateway/callers?since=...` counts a window's outside
+traffic per entry and caller, the caller being the key or, without one, the
+user: runs, failed runs, runs a policy refused something in, runs waiting
+for approval, distinct sessions and end users, first and last call, and the
+priced amount per currency. **Govern › Gateway** shows it, with the
+connection addresses and the keys, models, budgets and spend the gateway
+uses.
+
 ### Tool calls the model makes
 
 The functions a caller declares in `tools` run on the caller's side, so SOIT

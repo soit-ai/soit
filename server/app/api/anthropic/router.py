@@ -105,6 +105,7 @@ async def create_message(
         trace_writer,
         ctx,
         kind="chat",
+        entry="anthropic",
         summary=f"model={payload.model}, messages={len(messages)}, stream={payload.stream}",
     )
     await db.commit()

@@ -75,7 +75,7 @@ def subject(ctx: RequestContext) -> tuple[str, str]:
 
 
 async def open_run(
-    trace_writer: TraceWriter, ctx: RequestContext, *, kind: str, summary: str
+    trace_writer: TraceWriter, ctx: RequestContext, *, kind: str, summary: str, entry: str
 ) -> str:
     subject_kind, subject_id = subject(ctx)
     run = await trace_writer.create_run(
@@ -85,6 +85,7 @@ async def open_run(
         subject_id=subject_id,
         input_summary=summary,
         source=GATEWAY_MODE,
+        entry=entry,
     )
     await trace_writer.update_run_status(run.id, "running")
     return run.id

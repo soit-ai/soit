@@ -116,7 +116,7 @@ async def list_tools(
 ) -> list[ToolItemResponse]:
     """Every tool of the workspace this caller may invoke, sorted by ref."""
 
-    service = build_tool_invocation_service(db=db, ctx=ctx)
+    service = build_tool_invocation_service(db=db, ctx=ctx, entry="tools_api")
     return [_item(tool) for tool in await service.list_tools()]
 
 
@@ -144,7 +144,7 @@ async def invoke_tool(
             "The Idempotency-Key header and idempotency_key differ",
             {"param": "idempotency_key"},
         )
-    service = build_tool_invocation_service(db=db, ctx=ctx)
+    service = build_tool_invocation_service(db=db, ctx=ctx, entry="tools_api")
     invocation = await service.invoke(
         tool_ref,
         payload.arguments,
@@ -165,5 +165,5 @@ async def get_tool(
 ) -> ToolItemResponse:
     """One tool, with the schema of its arguments."""
 
-    service = build_tool_invocation_service(db=db, ctx=ctx)
+    service = build_tool_invocation_service(db=db, ctx=ctx, entry="tools_api")
     return _item(await service.get_tool(tool_ref))

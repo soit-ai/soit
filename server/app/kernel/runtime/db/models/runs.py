@@ -21,6 +21,10 @@ from sqlmodel.sql.sqltypes import UTCDateTime
 from app.kernel.commons.ids import generate_ulid
 from app.kernel.commons.time import utc_now
 
+RUN_ENTRIES = ("openai", "anthropic", "mcp", "tools_api")
+"""The interfaces outside callers open runs through: the OpenAI-compatible
+``/v1`` gateway, the Anthropic Messages gateway, the MCP server and the tool
+invocation API."""
 
 class Run(SQLModel, table=True):
     """Run model - represents a single execution (chat/agent/workflow)."""
@@ -104,6 +108,10 @@ class Run(SQLModel, table=True):
 
     end_user_id: str | None = Field(default=None, index=True, max_length=128)
     """The person the calling credential acted for, as the caller named them."""
+
+    entry: str | None = Field(default=None, index=True, max_length=32)
+    """The interface an outside caller opened the run through: one of
+    ``RUN_ENTRIES``. Runs the console, agents and workflows open have none."""
 
     input_summary: str | None = Field(default=None, max_length=8192, sa_column=Column(Text))
     """Input summary (bounded to 8KB)."""

@@ -126,6 +126,7 @@ async def create_chat_completion(
         trace_writer,
         ctx,
         kind="chat",
+        entry="openai",
         summary=f"model={payload.model}, messages={len(messages)}, stream={payload.stream}",
     )
     await db.commit()
@@ -396,6 +397,7 @@ async def create_embeddings(
         trace_writer,
         ctx,
         kind="embedding",
+        entry="openai",
         summary=f"model={payload.model}, texts={len(texts)}",
     )
     await db.commit()
@@ -441,7 +443,7 @@ async def _image_response(
     trace_writer = TraceWriter(db, ctx, event_bus=container.get_event_bus())
     llm_port = container.get_llm_port(ctx=ctx, trace_writer=trace_writer)
     await check_image_job(llm_port, request)
-    run_id = await open_run(trace_writer, ctx, kind="image", summary=summary)
+    run_id = await open_run(trace_writer, ctx, kind="image", summary=summary, entry="openai")
     await db.commit()
     response.headers[RUN_ID_HEADER] = run_id
     try:

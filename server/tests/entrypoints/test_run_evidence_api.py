@@ -147,7 +147,7 @@ async def test_the_bundle_holds_the_runs_evidence_and_checks_itself(async_client
     assert (manifest["schema"], manifest["version"], manifest["ledger_schema_version"]) == (
         "soit.evidence",
         "1.1",
-        "1.2",
+        "1.3",
     )
     assert manifest["content_capture"] == "full"
     records = {item["path"]: item["records"] for item in manifest["files"]}

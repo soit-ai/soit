@@ -38,6 +38,8 @@ class RunResponse(BaseModel):
     """The caller's session the run belongs to, when the caller named one."""
     end_user_id: str | None = None
     """The person the calling credential acted for, when the caller named one."""
+    entry: str | None = None
+    """The interface an outside caller opened the run through, when one did."""
     input_summary: str | None
     output_summary: str | None
     started_at: datetime
@@ -146,6 +148,31 @@ class RunWindowSummaryResponse(BaseModel):
     """Succeeded over settled runs. None while nothing has settled, because a
     zero would read as "everything failed"."""
 
+    charges: RunChargeSummaryResponse = Field(default_factory=RunChargeSummaryResponse)
+
+
+class GatewayCallerResponse(BaseModel):
+    """One outside caller's traffic through one entry inside a window.
+
+    A caller is the API key it called with or, without one, the signed-in
+    user. Every figure is counted server-side over the whole window.
+    """
+
+    entry: str
+    """``openai``, ``anthropic``, ``mcp`` or ``tools_api``."""
+    api_key_id: str | None = None
+    user_id: str | None = None
+    """The user who called without a key; None for a key's row."""
+    runs: int = 0
+    failed: int = 0
+    refused: int = 0
+    """Runs a policy denied something in: a budget, a key's list, egress."""
+    waiting_approval: int = 0
+    sessions: int = 0
+    """Distinct sessions the caller named (``X-SOIT-Session-Id``)."""
+    end_users: int = 0
+    first_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None
     charges: RunChargeSummaryResponse = Field(default_factory=RunChargeSummaryResponse)
 
 

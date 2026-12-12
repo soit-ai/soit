@@ -13,6 +13,7 @@ from app.kernel.contracts.context import RequestContext
 from app.kernel.runtime.runs.cost_queries import CostEntryFilter
 from app.kernel.runtime.runs.cost_summaries import RunCostFilters
 from app.kernel.runtime.runs.schemas import (
+    GatewayCallerResponse,
     RunAuditLogResponse,
     RunCostByModelResponse,
     RunCostByModeResponse,
@@ -54,6 +55,7 @@ class RunHandlers:
         api_key_id: str | None = None,
         session_id: str | None = None,
         end_user_id: str | None = None,
+        entry: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         include_observe_summary: bool = False,
@@ -83,6 +85,7 @@ class RunHandlers:
             api_key_id=api_key_id,
             session_id=session_id,
             end_user_id=end_user_id,
+            entry=entry,
             started_after=started_after,
             started_before=started_before,
             include_observe_summary=include_observe_summary,
@@ -111,6 +114,7 @@ class RunHandlers:
                 api_key_id=api_key_id,
                 session_id=session_id,
                 end_user_id=end_user_id,
+                entry=entry,
                 started_after=started_after,
                 started_before=started_before,
                 has_tool_call=has_tool_call,
@@ -260,6 +264,16 @@ class RunHandlers:
             until=until,
             include_sandbox=include_sandbox,
         )
+
+    async def summarize_gateway_callers(
+        self,
+        ctx: RequestContext,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[GatewayCallerResponse]:
+        """Outside callers by entry and credential inside one window."""
+        return await self.service.summarize_gateway_callers(since=since, until=until)
 
     async def summarize_tool_invocations(
         self,

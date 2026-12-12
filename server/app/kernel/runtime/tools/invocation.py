@@ -170,6 +170,7 @@ class ToolInvocationService:
         approvals: ToolApprovalPort | None = None,
         approval_checkpoint_gateway: Any | None = None,
         key_admission: ApiKeyAdmission | None = None,
+        entry: str | None = None,
     ) -> None:
         self.db = db
         self.ctx = ctx
@@ -179,6 +180,8 @@ class ToolInvocationService:
         self.approvals = approvals
         self.approval_checkpoint_gateway = approval_checkpoint_gateway
         self.key_admission = key_admission or ApiKeyAdmission(ctx)
+        # The interface the caller came through, recorded on the runs it opens.
+        self.entry = entry
 
     async def list_tools(self) -> list[CatalogTool]:
         """The tools this caller may invoke."""
@@ -392,6 +395,7 @@ class ToolInvocationService:
             subject_id=subject_id,
             input_summary=f"tool={tool.ref}",
             source=TOOL_RUN_SOURCE,
+            entry=self.entry,
         )
         await self.trace_writer.update_run_status(run.id, "running")
         await self.db.commit()

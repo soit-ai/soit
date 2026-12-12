@@ -35,7 +35,7 @@ from app.kernel.observe.execution_metrics import (
     observe_step_status_transition,
 )
 from app.kernel.runtime.db.models.audit import AuditEvent
-from app.kernel.runtime.db.models.runs import Run, RunArtifact, RunStep
+from app.kernel.runtime.db.models.runs import RUN_ENTRIES, Run, RunArtifact, RunStep
 from app.kernel.runtime.runs.events import RunEventType
 from app.kernel.runtime.runs.writer_costs import TraceWriterCosts
 from app.kernel.runtime.status import (
@@ -73,6 +73,7 @@ class TraceWriter(TraceWriterCosts):
         attempt_no: int = 1,
         sandbox: bool | None = None,
         source: str | None = None,
+        entry: str | None = None,
     ) -> Run:
         """Create a new run.
 
@@ -92,6 +93,8 @@ class TraceWriter(TraceWriterCosts):
 
         if attempt_no < 1:
             raise ValueError("attempt_no must be at least 1")
+        if entry is not None and entry not in RUN_ENTRIES:
+            raise ValueError(f"Unknown run entry: {entry}")
         if parent_run_id:
             parent = await self.db.get(Run, parent_run_id)
             if not parent or not self._in_scope(parent):
@@ -118,6 +121,7 @@ class TraceWriter(TraceWriterCosts):
             api_key_id=getattr(self.ctx, "api_key_id", None),
             session_id=getattr(self.ctx, "session_id", None),
             end_user_id=getattr(self.ctx, "end_user_id", None),
+            entry=entry,
             input_summary=input_summary[:8192] if input_summary else None,
             started_at=utc_now(),
         )
@@ -138,6 +142,7 @@ class TraceWriter(TraceWriterCosts):
             "api_key_id": run.api_key_id,
             "session_id": run.session_id,
             "end_user_id": run.end_user_id,
+            "entry": run.entry,
         }
         envelope = DomainEventEnvelope(
             event_id=f"evt_run_created_{run.id}",

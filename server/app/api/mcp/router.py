@@ -343,7 +343,7 @@ async def _list_tools(call: _Call) -> dict[str, Any]:
     names: dict[str, str] = {}
     # A credential that may not write may not invoke, so it is offered nothing.
     if call.ctx.can_write():
-        tools, names = await _named_tools(build_tool_invocation_service(db=call.db, ctx=call.ctx))
+        tools, names = await _named_tools(build_tool_invocation_service(db=call.db, ctx=call.ctx, entry="mcp"))
     body = _dump(
         types.ListToolsResult(
             tools=[
@@ -371,7 +371,7 @@ async def _call_tool(call: _Call) -> dict[str, Any]:
         raise _RpcError(types.INVALID_PARAMS, "tools/call takes a tool name and an arguments object")
     if not call.ctx.can_write():
         raise _RpcError(types.INVALID_PARAMS, f"Unknown tool: {name}")
-    service = build_tool_invocation_service(db=call.db, ctx=call.ctx)
+    service = build_tool_invocation_service(db=call.db, ctx=call.ctx, entry="mcp")
     _, names = await _named_tools(service)
     tool_ref = next((ref for ref, candidate in names.items() if candidate == name), None)
     if tool_ref is None:

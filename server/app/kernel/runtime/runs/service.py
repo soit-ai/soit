@@ -12,6 +12,7 @@ from app.kernel.runtime.db.models.runs import Run, RunArtifact, RunCostEntry, Ru
 from app.kernel.runtime.responses.schemas import ResponseEventRead, ToolCallRead
 from app.kernel.runtime.runs.cost_queries import CostEntryFilter, CostLedgerQueries
 from app.kernel.runtime.runs.cost_summaries import RunCostFilters, RunCostSummaries
+from app.kernel.runtime.runs.gateway_callers import GatewayCallers
 from app.kernel.runtime.runs.knowledge_redaction import (
     KnowledgeRedactor,
     redact_step_text,
@@ -20,6 +21,7 @@ from app.kernel.runtime.runs.protocols import RunQueryRepositoryProtocol
 from app.kernel.runtime.runs.schemas import (
     CostGroupBy,
     CostReconciliationResponse,
+    GatewayCallerResponse,
     RunArtifactResponse,
     RunAuditLogResponse,
     RunChargeSummaryResponse,
@@ -856,6 +858,7 @@ class RunService:
         api_key_id: str | None = None,
         session_id: str | None = None,
         end_user_id: str | None = None,
+        entry: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         has_tool_call: bool | None = None,
@@ -897,6 +900,8 @@ class RunService:
             clauses.append(Run.session_id == session_id)
         if end_user_id:
             clauses.append(Run.end_user_id == end_user_id)
+        if entry:
+            clauses.append(Run.entry == entry)
         if started_after:
             clauses.append(Run.started_at >= started_after)
         if started_before:
@@ -928,6 +933,7 @@ class RunService:
         api_key_id: str | None = None,
         session_id: str | None = None,
         end_user_id: str | None = None,
+        entry: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         has_tool_call: bool | None = None,
@@ -949,6 +955,7 @@ class RunService:
             api_key_id=api_key_id,
             session_id=session_id,
             end_user_id=end_user_id,
+            entry=entry,
             started_after=started_after,
             started_before=started_before,
             has_tool_call=has_tool_call,
@@ -976,6 +983,7 @@ class RunService:
         api_key_id: str | None = None,
         session_id: str | None = None,
         end_user_id: str | None = None,
+        entry: str | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         include_observe_summary: bool = False,
@@ -1000,6 +1008,7 @@ class RunService:
             api_key_id=api_key_id,
             session_id=session_id,
             end_user_id=end_user_id,
+            entry=entry,
             started_after=started_after,
             started_before=started_before,
             has_tool_call=has_tool_call,
@@ -1661,6 +1670,15 @@ class RunService:
         include_sandbox: bool = False,
     ) -> RunWindowSummaryResponse:
         return await self._costs().window(since=since, until=until, include_sandbox=include_sandbox)
+
+    async def summarize_gateway_callers(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> list[GatewayCallerResponse]:
+        """Outside callers by entry and credential, busiest first."""
+        return await GatewayCallers(self.db, self.ctx).callers(since=since, until=until)
 
     async def summarize_tool_invocations(
         self,

@@ -14,6 +14,13 @@ record for operators.
 
 ### Added
 
+- Runs an outside caller opens record the interface it came through as
+  `entry`: `openai`, `anthropic`, `mcp` or `tools_api`. `GET /api/v1/runs`
+  filters by it, and `GET /api/v1/runs/gateway/callers` counts a window's
+  outside traffic per entry and caller (key, or user without one): runs,
+  failures, policy refusals, waiting approvals, sessions, end users and
+  spend. Earlier runs keep no entry. The ledger contract is now `1.3`, which
+  adds `entry` to run records.
 - Budgets can limit caller sessions (`scope_kind: session`): with a
   `scope_id` one session, without one each session on its own, counting the
   runs that carry its `X-SOIT-Session-Id`. Holds and threshold alerts are

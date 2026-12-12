@@ -32,6 +32,7 @@ from app.kernel.runtime.runs.schemas import (
     CostGroupBy,
     CostPricingStatus,
     CostReconciliationResponse,
+    GatewayCallerResponse,
     RunAuditLogResponse,
     RunCostByModelResponse,
     RunCostByModeResponse,
@@ -187,6 +188,18 @@ async def summarize_run_window(
     )
 
 
+@router.get("/gateway/callers", response_model=list[GatewayCallerResponse])
+async def summarize_gateway_callers(
+    since: datetime | None = None,
+    until: datetime | None = None,
+    ctx: RequestContext = Depends(require_workspace_read_ctx),
+    service: RunService = Depends(get_run_service),
+):
+    """Who called from outside, through which entry, and how it went."""
+    handlers = RunHandlers(service)
+    return await handlers.summarize_gateway_callers(ctx, since=since, until=until)
+
+
 @router.get("/tools/invocations", response_model=list[RunToolInvocationResponse])
 async def summarize_tool_invocations(
     since: datetime | None = None,
@@ -279,6 +292,7 @@ async def list_runs(
     api_key_id: str | None = None,
     session_id: str | None = None,
     end_user_id: str | None = None,
+    entry: str | None = None,
     started_after: datetime | None = None,
     started_before: datetime | None = None,
     include_observe_summary: bool = False,
@@ -307,6 +321,7 @@ async def list_runs(
         api_key_id=api_key_id,
         session_id=session_id,
         end_user_id=end_user_id,
+        entry=entry,
         started_after=started_after,
         started_before=started_before,
         include_observe_summary=include_observe_summary,

@@ -111,6 +111,7 @@ def to_runtrace_spec(
             "api_key_id": getattr(run, "api_key_id", None),
             "session_id": getattr(run, "session_id", None),
             "end_user_id": getattr(run, "end_user_id", None),
+            "entry": getattr(run, "entry", None),
             "status": run.status,
             "input_summary": run.input_summary,
             "output_summary": run.output_summary,

@@ -224,7 +224,9 @@ async def build_knowledge_reader_service(
     return build_knowledge_service(db=db, ctx=shared_reader_context(ctx, home))
 
 
-def build_tool_invocation_service(*, db: AsyncSession, ctx: RequestContext) -> ToolInvocationService:
+def build_tool_invocation_service(
+    *, db: AsyncSession, ctx: RequestContext, entry: str | None = None
+) -> ToolInvocationService:
     """Direct tool calls by reference, through the governed tool gateway."""
 
     from app.adapters.tools.catalog import WorkspaceToolCatalog
@@ -241,6 +243,7 @@ def build_tool_invocation_service(*, db: AsyncSession, ctx: RequestContext) -> T
         trace_writer=trace_writer,
         approvals=SessionToolApprovals(db),
         approval_checkpoint_gateway=_get_optional_approval_checkpoint_gateway(),
+        entry=entry,
     )
 
 

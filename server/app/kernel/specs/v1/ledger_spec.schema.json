@@ -11,7 +11,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.2"
+      "const": "1.3"
     },
     "record_type": {
       "enum": [
@@ -239,6 +239,10 @@
         "end_user_id": {
           "$ref": "#/$defs/optional_string",
           "description": "The person the calling credential acted for, as the caller named them. Since 1.2."
+        },
+        "entry": {
+          "enum": ["openai", "anthropic", "mcp", "tools_api", null],
+          "description": "The interface an outside caller opened the run through: the OpenAI-compatible gateway, the Anthropic gateway, the MCP server or the tool invocation API. Null for runs the platform opened. Since 1.3."
         },
         "input_summary": {
           "$ref": "#/$defs/optional_string"
