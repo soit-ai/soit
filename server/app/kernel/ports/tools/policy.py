@@ -62,6 +62,7 @@ from app.kernel.runtime.runs.tool_payloads import (
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.security.decisions import record_policy_decision
 from app.kernel.security.egress import check_egress_policy, iter_network_urls
+from app.kernel.security.secret_references import refuse_secret_reference
 from app.kernel.security.secret_values import scrub_secret_values
 
 
@@ -501,9 +502,11 @@ class ToolPolicyGateway(ToolPort):
         # The ToolSpec policy a caller already resolved (the invocation
         # service has it from the catalog); prices the call without a lookup.
         declared_policy = kwargs.pop("tool_policy", None)
-        # Arguments a model wrote, as opposed to ones a person configured or
-        # an authenticated caller sent.
-        arguments_from_model = bool(kwargs.pop("arguments_from_model", False))
+        # Who wrote the arguments when configuration did not: a model (an
+        # agent's, or an MCP client's), or an outside caller of the tools API.
+        arguments_from = kwargs.pop("arguments_from", None)
+        if kwargs.pop("arguments_from_model", False):
+            arguments_from = "model"
         if not self.ctx.may_invoke_tool(tool_ref):
             # Checked before anything is claimed: a key limited to other tools
             # reaches none of this one, from any entry.
@@ -520,21 +523,34 @@ class ToolPolicyGateway(ToolPort):
                 {"param": "tool_ref", "tool_ref": tool_ref, "reason": "tool_not_allowed"},
             )
         contains_secret_reference = self._contains_secret_id(parameters)
-        if contains_secret_reference and arguments_from_model:
-            # A model chooses its arguments from its prompt, which documents,
-            # web pages and tool results reach: one that may name a secret can
-            # be talked into sending any secret of the workspace anywhere the
-            # tool reaches.
+        refusal = (
+            refuse_secret_reference(self.ctx, parameters, arguments_from=arguments_from)
+            if contains_secret_reference
+            else None
+        )
+        if refusal is not None:
+            # Whoever writes the arguments picks the secret a tool receives and,
+            # through the tool, where it goes (see app.kernel.security.secret_references).
             await self._decide(
                 kwargs,
                 policy="secret_reference",
                 decision="deny",
                 subject_ref=tool_ref,
-                reason="secret_reference_from_model",
+                reason=refusal.reason,
+                policy_ref=(
+                    f"api_key:{self.ctx.api_key_id}"
+                    if refusal.reason == "secret_not_allowed" and self.ctx.api_key_id
+                    else None
+                ),
             )
             raise ForbiddenError(
-                "A model may not reference a secret in a tool call",
-                {"param": "parameters", "tool_ref": tool_ref, "reason": "secret_reference_from_model"},
+                refusal.message,
+                {
+                    "param": "parameters",
+                    "tool_ref": tool_ref,
+                    "reason": refusal.reason,
+                    **({"secret_id": refusal.secret_id} if refusal.secret_id else {}),
+                },
             )
         step = None
         tool_execution_service = None

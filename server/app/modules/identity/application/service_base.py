@@ -1,7 +1,7 @@
 """The state every part of the identity service shares: its repositories,
 ports and settings, and the helpers more than one part uses."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -64,6 +64,7 @@ class IdentityServiceBase:
             Callable[[RequestContext], ServicePrincipalRepositoryPort] | None
         ) = None,
         sign_in_throttle: SignInThrottle | None = None,
+        secret_exists: Callable[[RequestContext, str], Awaitable[bool]] | None = None,
     ):
         """Initialize identity service.
 
@@ -78,6 +79,9 @@ class IdentityServiceBase:
         self.tenant_membership_repo = tenant_membership_repo
         self.workspace_repo_factory = workspace_repo_factory
         self.service_principal_repo_factory = service_principal_repo_factory
+        # Whether a secret id names a live secret of the context's workspace;
+        # an API key may list only those.
+        self.secret_exists = secret_exists
         self.workspace_membership_repo_factory = workspace_membership_repo_factory
         self.api_key_repo = api_key_repo
         self.resource_grant_repo_factory = resource_grant_repo_factory

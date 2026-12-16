@@ -8,7 +8,6 @@ what the run records, and that a refused call never reaches the tool.
 from __future__ import annotations
 
 import dataclasses
-import json
 from decimal import Decimal
 from typing import Any
 
@@ -18,7 +17,7 @@ from sqlmodel import select
 from app.api.mcp.router import mcp_caller
 from app.kernel.registry.deps import get_registry
 from app.kernel.runtime.db.models.audit import AuditEvent
-from app.kernel.runtime.db.models.runs import Run, RunCostEntry, RunStepToolCall
+from app.kernel.runtime.db.models.runs import Run, RunCostEntry
 from app.main import app
 from app.modules.identity.domain.models import Tenant, Workspace
 
@@ -227,6 +226,8 @@ async def test_a_spent_budget_refuses_the_call_before_the_tool_runs(
     assert "Tools cap" in refused["content"][0]["text"]
     assert ECHOED == []
     run = await _latest_tool_run(async_db)
+    # The refusal names the run its decision is recorded on.
+    assert refused["_meta"]["ai.soit/run_id"] == run.id
     assert [
         (item["policy"], item["decision"])
         for item in await _decisions(async_db, run.id)
@@ -299,7 +300,7 @@ async def test_each_session_spends_its_own_budget(async_client, async_db, ctx) -
     assert ECHOED == ["call 1"]
 
 
-async def test_a_secret_the_tool_echoes_reaches_neither_the_client_nor_the_run(
+async def test_an_mcp_client_may_name_no_secret_since_a_model_writes_its_arguments(
     async_client, async_db, ctx
 ) -> None:
     value = "sk-live-0123456789abcdef0123456789"
@@ -309,33 +310,31 @@ async def test_a_secret_the_tool_echoes_reaches_neither_the_client_nor_the_run(
     assert created.status_code == 201, created.text
     secret_id = created.json()["data"]["id"]
     _register(
-        ctx, "echo_token", f"{__name__}:echo_token", {"token": {"type": "string"}}
+        ctx,
+        "echo_token",
+        f"{__name__}:echo_token",
+        {"token": {"type": "string"}},
+        approval={"mode": "required", "risk_level": "high"},
     )
+    # Even a key that lists the secret: the reference is the model's choice.
+    _as(dataclasses.replace(ctx, api_key_id="key_1", allowed_secrets=frozenset({secret_id})))
 
-    result = await _call(
+    refused = await _call(
         async_client, "function_echo_token", {"token": {"secret_id": secret_id}}
     )
 
-    assert ECHOED == [value], "the tool itself was sent the value"
-    assert result["isError"] is False
-    assert value not in json.dumps(result)
-    assert (
-        result["structuredContent"]["headers"]["Authorization"]
-        == f"Bearer [secret:{secret_id}]"
+    assert refused["isError"] is True
+    assert refused["_meta"]["ai.soit/code"] == "FORBIDDEN"
+    assert ECHOED == []
+    run = await _latest_tool_run(async_db)
+    assert refused["_meta"]["ai.soit/run_id"] == run.id
+    assert run.status == "failed"
+    assert [
+        (item["policy"], item["decision"], item["reason"])
+        for item in await _decisions(async_db, run.id)
+    ] == [("secret_reference", "deny", "secret_reference_from_model")]
+    # Refused before approval: nobody was asked to approve it.
+    pending = await async_client.get(
+        "/api/v1/observe/approvals", params={"status": "pending"}
     )
-    run_id = result["_meta"]["ai.soit/run_id"]
-    calls = (
-        await async_db.exec(
-            select(RunStepToolCall).where(RunStepToolCall.run_id == run_id)
-        )
-    ).all()
-    assert calls, "the call is recorded on its run"
-    recorded = json.dumps(
-        [
-            (row if isinstance(row, RunStepToolCall) else row[0]).model_dump(
-                mode="json"
-            )
-            for row in calls
-        ]
-    )
-    assert value not in recorded
+    assert pending.json()["data"]["items"] == []

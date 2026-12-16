@@ -448,6 +448,7 @@ class SessionRevokeAllResponse(BaseModel):
 MAX_API_KEY_ALLOWLIST_ENTRIES = 64
 MAX_API_KEY_ALLOWED_MODELS = 256
 MAX_API_KEY_ALLOWED_TOOLS = 256
+MAX_API_KEY_ALLOWED_SECRETS = 64
 
 
 def _normalized_networks(value: list[str] | None) -> list[str] | None:
@@ -489,6 +490,16 @@ def _normalized_tools(value: list[str] | None) -> list[str] | None:
     return tools
 
 
+def _normalized_secrets(value: list[str] | None) -> list[str] | None:
+    """Distinct secret ids, or None for "no secret": an empty list means the same."""
+    if value is None:
+        return None
+    secret_ids = sorted({entry.strip() for entry in value if entry.strip()})
+    if any(len(secret_id) > 128 for secret_id in secret_ids):
+        raise ValueError("Secret ids are at most 128 characters")
+    return secret_ids or None
+
+
 class ApiKeyLimits(BaseModel):
     """What a key may do beyond its scopes; every null means "no limit"."""
 
@@ -510,6 +521,14 @@ class ApiKeyLimits(BaseModel):
         max_length=MAX_API_KEY_ALLOWED_TOOLS,
         description="Tool refs the key may invoke",
     )
+    allowed_secrets: list[str] | None = Field(
+        default=None,
+        max_length=MAX_API_KEY_ALLOWED_SECRETS,
+        description=(
+            "Secret ids the key may reference in tool arguments it sends to the tools API; "
+            "null allows none. Only a workspace owner or admin may add one"
+        ),
+    )
     content_capture: Literal["metadata_only"] | None = Field(
         default=None,
         description="metadata_only keeps this key's calls out of run text; null follows the workspace",
@@ -529,6 +548,11 @@ class ApiKeyLimits(BaseModel):
     @classmethod
     def _valid_tools(cls, value: list[str] | None) -> list[str] | None:
         return _normalized_tools(value)
+
+    @field_validator("allowed_secrets")
+    @classmethod
+    def _valid_secrets(cls, value: list[str] | None) -> list[str] | None:
+        return _normalized_secrets(value)
 
 
 class ApiKeyCreate(ApiKeyLimits):
@@ -588,6 +612,7 @@ class ApiKeyResponse(BaseModel):
     ip_allowlist: list[str] | None = Field(default=None, validation_alias="ip_allowlist_json")
     allowed_models: list[str] | None = Field(default=None, validation_alias="allowed_models_json")
     allowed_tools: list[str] | None = Field(default=None, validation_alias="allowed_tools_json")
+    allowed_secrets: list[str] | None = Field(default=None, validation_alias="allowed_secrets_json")
     content_capture: str | None = None
     principal_id: str | None = None
     last_used_at: datetime | None

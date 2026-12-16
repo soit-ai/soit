@@ -19,12 +19,14 @@ def test_a_credential_context_survives_a_json_column() -> None:
         scopes=frozenset({"write", "read"}),
         api_key_id="key_1",
         allowed_tools=frozenset({"tool:http:request", "tool:function:time_now"}),
+        allowed_secrets=frozenset({"sec_b", "sec_a"}),
     )
 
     stored = orjson.loads(json_column_serializer(ctx.to_json()))
 
     assert stored["scopes"] == ["read", "write"]
     assert stored["allowed_tools"] == ["tool:function:time_now", "tool:http:request"]
+    assert stored["allowed_secrets"] == ["sec_a", "sec_b"]
     assert RequestContext.from_json(stored) == ctx
 
 

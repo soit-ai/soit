@@ -27,6 +27,7 @@ import {
   type ApiKeyItem,
   type ApiKeyScope,
 } from '@/services/api-key-service'
+import { listSecrets } from '@/services/secrets-service'
 import {
   createServicePrincipal,
   deleteServicePrincipal,
@@ -93,6 +94,13 @@ export function ApiPane() {
     queryFn: () => listApiKeys({ page_size: 100 }),
     options: { retry: false, refetchOnWindowFocus: false },
   })
+  // What the limits dialog offers to let a key reference, by name.
+  const secretsQuery = useQuery({
+    queryKey: queryKeys.console('settings', 'secrets'),
+    queryFn: () => listSecrets({ limit: 200 }),
+    options: { retry: false, refetchOnWindowFocus: false },
+  })
+  const secretOptions = (secretsQuery.data || []).map((secret) => ({ id: secret.id, name: secret.name }))
   const principalsQuery = useQuery({
     queryKey: queryKeys.console('settings', 'service-principals'),
     queryFn: () => listServicePrincipals({ suppressErrorToast: true }),
@@ -537,6 +545,7 @@ export function ApiPane() {
         <ApiKeyLimitFields
           draft={keyForm.limits}
           onChange={(limits) => setKeyForm((state) => ({ ...state, limits }))}
+          secrets={secretOptions}
         />
       </ConsoleModal>
 
@@ -550,7 +559,12 @@ export function ApiPane() {
         busy={limitsMutation.isPending}
         onConfirm={() => limitsMutation.mutate(undefined)}
       >
-        <ApiKeyLimitFields draft={limitsDraft} onChange={setLimitsDraft} />
+        <ApiKeyLimitFields
+          key={limitsTarget?.id ?? 'none'}
+          draft={limitsDraft}
+          onChange={setLimitsDraft}
+          secrets={secretOptions}
+        />
       </ConsoleModal>
 
       <ConsoleModal

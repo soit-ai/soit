@@ -649,6 +649,7 @@ async def test_a_keys_limits_reach_the_request_context(async_db, monkeypatch) ->
         daily_token_quota=50_000,
         allowed_models_json=["model:openai-main:gpt-live"],
         allowed_tools_json=["tool:function:time_now"],
+        allowed_secrets_json=["sec_upstream"],
     )
     _bind_sessions(async_db, monkeypatch)
     resolver = ContextResolver(_JWTManager(), workspace_access_resolver=_WorkspaceAccessResolver())
@@ -662,6 +663,8 @@ async def test_a_keys_limits_reach_the_request_context(async_db, monkeypatch) ->
     assert context.allowed_tools == frozenset({"tool:function:time_now"})
     assert context.may_invoke_tool("tool:function:time_now")
     assert not context.may_invoke_tool("tool:http:request")
+    assert context.may_reference_secret("sec_upstream")
+    assert not context.may_reference_secret("sec_other")
 
 
 @pytest.mark.asyncio

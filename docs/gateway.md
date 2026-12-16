@@ -326,11 +326,30 @@ shorter than four characters are not replaced. The result is inspected by
 content safety as content entering SOIT (credentials redacted by default, and
 refused with `403` when the deployment blocks them); the finding is recorded
 on the tool step. Egress policy, rate limits and budgets apply; the call is
-audited and costed. Arguments a SOIT agent's model writes may not reference a
-secret: such a call fails with `secret_reference_from_model` before it runs,
-since a model can be steered by anything in its prompt. Secrets reach tools
-through arguments a person configured, such as a workflow node's, or that an
-authenticated caller sends. It is a run
+audited and costed.
+
+Who writes the arguments decides which secret a tool receives and, through
+the tool, where it is sent, so a reference is accepted only where a person
+chose it:
+
+- Arguments a model writes may reference no secret: a SOIT agent's, and an MCP
+  client's, since a model drives it. Such a call fails with
+  `secret_reference_from_model`, since a model can be steered by anything in
+  its prompt.
+- A caller of `/api/v1/tools` may reference only the secrets its key lists
+  (see [What a key may do](#what-a-key-may-do)); another is refused with `403`
+  and `secret_not_allowed`, naming the `secret_id`. A caller without a key may
+  reference none.
+- Arguments a person configured, such as a workflow node's, may reference any
+  secret of the workspace.
+
+These refusals come before any approval is asked for, and each is recorded on
+the call's run as a `secret_reference` decision. Where an outside caller only
+needs a tool to use a credential, bind the secret in the tool's
+configuration instead, so the caller never names it.
+
+A refused call names the run it opened as `run_id` in the error body, where
+its decisions are recorded. It is a run
 with `mode=tool` and `source=gateway`, named in `x-soit-run-id`, which
 **Observe › Runs** shows, replays and exports like any other run, evidence
 bundle included.
@@ -406,6 +425,7 @@ once, when it starts, so running it once approved spends no more.
 | Allowed addresses (addresses or CIDR ranges) | `403` |
 | Allowed models (`model:` and `vmodel:` refs) | `403`; `/v1/models` lists only these |
 | Allowed tools (tool refs, and client functions as `function:<name>`) | `403`; `/api/v1/tools` lists only these, and runs the key starts cannot call others either. Functions named here are the only ones the key may offer a model; see [Tool calls the model makes](#tool-calls-the-model-makes) |
+| Secrets it may reference (secret ids) | `403` `secret_not_allowed`. None unless listed, and only a workspace owner or admin may add one; the key's owner may remove them. Applies to `{"secret_id": ...}` in arguments sent to `/api/v1/tools`; see [Calling tools](#calling-tools) |
 | Run content (`metadata_only`) | not a refusal: see below |
 
 Behind a load balancer or reverse proxy, set `TRUSTED_PROXIES` (a JSON list

@@ -30,6 +30,10 @@ class IdentityApiKeys(IdentityServiceBase):
     ) -> tuple[ApiKey, str]:
         """Create API key and return plaintext key once."""
 
+        await self._require_grantable_secrets(data.allowed_secrets or [], ctx)
+        return await self._issue_api_key(data, ctx)
+
+    async def _issue_api_key(self, data: ApiKeyCreate, ctx: RequestContext) -> tuple[ApiKey, str]:
         if data.principal_id is not None:
             await self._require_issuable_principal(data.principal_id, ctx)
         raw_key = f"sk_{secrets.token_urlsafe(32)}"
@@ -52,6 +56,7 @@ class IdentityApiKeys(IdentityServiceBase):
             ip_allowlist_json=data.ip_allowlist,
             allowed_models_json=data.allowed_models,
             allowed_tools_json=data.allowed_tools,
+            allowed_secrets_json=data.allowed_secrets,
             content_capture=data.content_capture,
             principal_id=data.principal_id,
         )
@@ -72,6 +77,28 @@ class IdentityApiKeys(IdentityServiceBase):
             raise ValidationError(
                 "Service principal not found or not active", {"param": "principal_id"}
             )
+
+    async def _require_grantable_secrets(self, secret_ids: list[str], ctx: RequestContext) -> None:
+        """Refuse to list secrets unless a governor lists live secrets of this workspace.
+
+        A key that may reference a secret picks the credential a tool receives
+        and, through the tool, where it is sent: granting that is a
+        governance act, as issuing a key to a service principal is.
+        """
+        if not secret_ids:
+            return
+        if not ctx.can_govern():
+            raise ForbiddenError(
+                "Workspace owner or admin role required to let a key reference secrets",
+                {"param": "allowed_secrets"},
+            )
+        if self.secret_exists is None:
+            raise ValidationError("Secrets are not available here", {"param": "allowed_secrets"})
+        for secret_id in secret_ids:
+            if not await self.secret_exists(ctx, secret_id):
+                raise ValidationError(
+                    f"Secret not found: {secret_id}", {"param": "allowed_secrets", "secret_id": secret_id}
+                )
 
     async def update_api_key(
         self,
@@ -114,6 +141,13 @@ class IdentityApiKeys(IdentityServiceBase):
             api_key.allowed_models_json = changes["allowed_models"]
         if "allowed_tools" in changes:
             api_key.allowed_tools_json = changes["allowed_tools"]
+        if "allowed_secrets" in changes:
+            # Narrowing the list is the key owner's; adding to it is a governor's.
+            current = set(api_key.allowed_secrets_json or [])
+            await self._require_grantable_secrets(
+                [secret_id for secret_id in changes["allowed_secrets"] or [] if secret_id not in current], ctx
+            )
+            api_key.allowed_secrets_json = changes["allowed_secrets"]
         api_key.updated_at = utc_now()
         return await self.api_key_repo.update(api_key)
 
@@ -182,7 +216,9 @@ class IdentityApiKeys(IdentityServiceBase):
             ip_allowlist=old_key.ip_allowlist_json,
             allowed_models=old_key.allowed_models_json,
             allowed_tools=old_key.allowed_tools_json,
+            allowed_secrets=old_key.allowed_secrets_json,
             content_capture=old_key.content_capture,
             principal_id=old_key.principal_id,
         )
-        return await self.create_api_key(new_key_data, ctx)
+        # The new key keeps the grants of the one it replaces, widening nothing.
+        return await self._issue_api_key(new_key_data, ctx)

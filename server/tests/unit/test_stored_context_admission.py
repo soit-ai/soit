@@ -136,6 +136,7 @@ async def test_a_key_runs_with_its_current_limits_and_allowlists(async_db, admis
         rate_limit_per_minute=5,
         daily_request_quota=50,
         allowed_tools_json=["tool:http:request"],
+        allowed_secrets_json=["sec_upstream"],
     )
     recorded = _recorded(
         api_key_id=key.id,
@@ -147,6 +148,7 @@ async def test_a_key_runs_with_its_current_limits_and_allowlists(async_db, admis
 
     assert admitted.scopes == frozenset({"read", "write"})
     assert admitted.allowed_tools == frozenset({"tool:http:request"})
+    assert admitted.allowed_secrets == frozenset({"sec_upstream"})
     assert admitted.api_key_rate_limit_per_minute == 5
     assert admitted.api_key_daily_request_quota == 50
 

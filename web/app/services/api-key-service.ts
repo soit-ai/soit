@@ -21,6 +21,11 @@ export interface ApiKeyLimits {
   allowed_models?: string[] | null
   /** Tool refs the key may invoke, through the tools API, MCP or a run it starts. */
   allowed_tools?: string[] | null
+  /**
+   * Secret ids the key may reference as `{"secret_id": …}` in tool arguments it
+   * sends to the tools API. Null allows none, and only an owner or admin may add one.
+   */
+  allowed_secrets?: string[] | null
   /** `metadata_only` keeps the key's calls out of run text; null follows the workspace. */
   content_capture?: 'metadata_only' | null
 }

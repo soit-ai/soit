@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+
 import { compactNumber } from '../adapters/palette'
 import { useTranslation } from '@/i18n'
 import type { ApiKeyLimits } from '@/services/api-key-service'
@@ -10,7 +12,15 @@ export interface ApiKeyLimitsDraft {
   ipAllowlist: string
   allowedModels: string
   allowedTools: string
+  /** Secret ids, picked from the workspace's secrets rather than typed. */
+  allowedSecrets: string[]
   metadataOnly: boolean
+}
+
+/** A secret the key may be allowed to reference, as the picker lists it. */
+export interface ApiKeySecretOption {
+  id: string
+  name: string
 }
 
 export const EMPTY_LIMITS_DRAFT: ApiKeyLimitsDraft = {
@@ -20,6 +30,7 @@ export const EMPTY_LIMITS_DRAFT: ApiKeyLimitsDraft = {
   ipAllowlist: '',
   allowedModels: '',
   allowedTools: '',
+  allowedSecrets: [],
   metadataOnly: false,
 }
 
@@ -31,6 +42,7 @@ export function limitsDraftOf(key: ApiKeyLimits): ApiKeyLimitsDraft {
     ipAllowlist: (key.ip_allowlist || []).join('\n'),
     allowedModels: (key.allowed_models || []).join('\n'),
     allowedTools: (key.allowed_tools || []).join('\n'),
+    allowedSecrets: key.allowed_secrets || [],
     metadataOnly: key.content_capture === 'metadata_only',
   }
 }
@@ -69,6 +81,7 @@ export function limitsPayload(draft: ApiKeyLimitsDraft): Required<ApiKeyLimits> 
     ip_allowlist: listOf(draft.ipAllowlist),
     allowed_models: listOf(draft.allowedModels),
     allowed_tools: listOf(draft.allowedTools),
+    allowed_secrets: draft.allowedSecrets.length ? [...draft.allowedSecrets].sort() : null,
     content_capture: draft.metadataOnly ? 'metadata_only' : null,
   }
 }
@@ -83,13 +96,32 @@ export function presentLimits(limits: ApiKeyLimits | null): ApiKeyLimits {
 export function ApiKeyLimitFields({
   draft,
   onChange,
+  secrets = [],
 }: {
   draft: ApiKeyLimitsDraft
   onChange: (next: ApiKeyLimitsDraft) => void
+  /** The workspace's secrets; a listed one no longer among them shows by its id. */
+  secrets?: ApiKeySecretOption[]
 }) {
   const { t } = useTranslation()
   const set = (patch: Partial<ApiKeyLimitsDraft>) => onChange({ ...draft, ...patch })
   const invalid = (text: string) => countOf(text) === 'invalid'
+  // Every id listed while the dialog is open keeps its row, so unticking a
+  // secret that no longer exists does not make it vanish before saving.
+  const seen = useRef(new Set<string>())
+  for (const id of draft.allowedSecrets) seen.current.add(id)
+  const secretOptions = [
+    ...secrets,
+    ...[...seen.current]
+      .filter((id) => !secrets.some((secret) => secret.id === id))
+      .map((id) => ({ id, name: id })),
+  ]
+  const toggleSecret = (id: string, on: boolean) =>
+    set({
+      allowedSecrets: on
+        ? [...draft.allowedSecrets.filter((item) => item !== id), id]
+        : draft.allowedSecrets.filter((item) => item !== id),
+    })
   const countRow = (
     field: 'ratePerMinute' | 'dailyRequests' | 'dailyTokens',
     label: string,
@@ -170,6 +202,30 @@ export function ApiKeyLimitFields({
         />
       </div>
       <div className="mrow">
+        <label>
+          {t('console.settings.apiPane.limits.allowedSecrets')}
+          <small>{t('console.settings.apiPane.limits.allowedSecretsHint')}</small>
+        </label>
+        {secretOptions.length ? (
+          <div className="checks" data-testid="api-key-secrets">
+            {secretOptions.map((secret) => (
+              <label key={secret.id}>
+                <input
+                  type="checkbox"
+                  checked={draft.allowedSecrets.includes(secret.id)}
+                  onChange={(event) => toggleSecret(secret.id, event.target.checked)}
+                />
+                <span className="mono">vault:{secret.name}</span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <span className="dimmer" style={{ fontSize: 12 }}>
+            {t('console.settings.apiPane.limits.noSecrets')}
+          </span>
+        )}
+      </div>
+      <div className="mrow">
         <label htmlFor="api-key-limits-field-5">
           {t('console.settings.apiPane.limits.content')}
           <small>{t('console.settings.apiPane.limits.contentHint')}</small>
@@ -223,6 +279,9 @@ export function ApiKeyLimitsSummary({ limits }: { limits: ApiKeyLimits }) {
   }
   if (limits.allowed_tools?.length) {
     parts.push(t('console.settings.apiPane.limits.tools', { count: limits.allowed_tools.length }))
+  }
+  if (limits.allowed_secrets?.length) {
+    parts.push(t('console.settings.apiPane.limits.secrets', { count: limits.allowed_secrets.length }))
   }
   if (limits.content_capture === 'metadata_only') {
     parts.push(t('console.settings.apiPane.limits.noContent'))

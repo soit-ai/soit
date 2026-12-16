@@ -140,6 +140,7 @@ class StoredContextAdmission:
             api_key_daily_token_quota=key.daily_token_quota,
             allowed_models=frozenset(key.allowed_models_json) if key.allowed_models_json is not None else None,
             allowed_tools=frozenset(key.allowed_tools_json) if key.allowed_tools_json is not None else None,
+            allowed_secrets=frozenset(key.allowed_secrets_json) if key.allowed_secrets_json else None,
         )
 
     @staticmethod

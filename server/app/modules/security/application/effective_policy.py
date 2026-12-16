@@ -180,6 +180,15 @@ def build_effective_policy(ctx: RequestContext, sources: PolicySources) -> Effec
                     rule={"name": key.get("name"), "allowed_tools": sorted(allowed_tools)},
                 )
             )
+        if key.get("allowed_secrets"):
+            rules.append(
+                PolicyRule(
+                    policy="secret_reference",
+                    source="api_key",
+                    ref=f"api_key:{key['id']}",
+                    rule={"name": key.get("name"), "allowed_secrets": sorted(key["allowed_secrets"])},
+                )
+            )
         if allowed_models is not None:
             rules.append(
                 PolicyRule(

@@ -294,6 +294,10 @@ const translation = {
         allowedTools: '允许的工具',
         allowedToolsHint:
           '每行一个工具引用。留空则允许工作区的所有工具，包括来自工具 API、MCP 以及该 Key 发起的运行。添加 function:<名称> 行可限制网关调用方能提供给模型的函数。',
+        allowedSecrets: '可引用的密钥',
+        allowedSecretsHint:
+          '该 Key 向工具 API 发送的工具参数里可以用 {"secret_id": …} 引用的密钥。默认不允许任何密钥，只有所有者或管理员可以添加。MCP 客户端不能引用任何密钥，因为它的参数由模型生成。',
+        noSecrets: '工作区还没有密钥。',
         content: '运行内容',
         contentHint: '该 Key 发起的运行会记录哪些内容。',
         contentWorkspace: '跟随工作区设置',
@@ -304,6 +308,7 @@ const translation = {
         addresses: '地址：{{count}}',
         models: '模型：{{count}}',
         tools: '工具：{{count}}',
+        secrets: '密钥：{{count}}',
         noContent: '无内容',
       },
       expiresDays: '{{days}} 天',

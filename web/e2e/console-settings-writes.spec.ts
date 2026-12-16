@@ -712,8 +712,48 @@ test('editing the limits of a key sends every limit, clearing the ones emptied',
     ip_allowlist: ['203.0.113.7/32'],
     allowed_models: null,
     allowed_tools: null,
+    allowed_secrets: null,
     content_capture: null,
   })
+})
+
+test('a key is let reference secrets picked by name, and sends their ids', async ({ page }) => {
+  let patched: Record<string, unknown> | null = null
+  const listed = { ...apiKeys.items[0], allowed_secrets: ['sec_gone'] }
+  await json(page, '**/api/v1/secrets?**', [
+    { id: 'sec_github', name: 'github-token' },
+    { id: 'sec_stripe', name: 'stripe-key' },
+  ])
+  await page.route('**/api/v1/api-keys**', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      patched = route.request().postDataJSON()
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: ok({ ...listed, ...patched }),
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: ok({ ...apiKeys, items: [listed] }),
+    })
+  })
+
+  await page.goto('/settings/api', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('secrets: 1')).toBeVisible()
+  await page.getByRole('button', { name: 'Limits', exact: true }).click()
+
+  const secrets = modal(page).getByTestId('api-key-secrets')
+  // A listed secret that no longer exists still shows, by its id, so saving keeps it.
+  await expect(secrets.getByRole('checkbox', { name: 'vault:sec_gone' })).toBeChecked()
+  await expect(secrets.getByRole('checkbox', { name: 'vault:stripe-key' })).not.toBeChecked()
+  await secrets.getByRole('checkbox', { name: 'vault:github-token' }).check()
+  await secrets.getByRole('checkbox', { name: 'vault:sec_gone' }).uncheck()
+  await modal(page).getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect.poll(() => patched).not.toBeNull()
+  expect(patched!.allowed_secrets).toEqual(['sec_github'])
 })
 
 test('the API tab says where clients connect, Claude Code included', async ({ page }) => {

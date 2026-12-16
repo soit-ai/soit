@@ -76,12 +76,17 @@ ref as `ai.soit/tool_ref`.
 egress policy, rate limits, budgets, audit and cost apply, and the call is a
 run with `mode=tool` whose id comes back in the result's `_meta` as
 `ai.soit/run_id`. A result that is a JSON object is also returned as
-`structuredContent`.
+`structuredContent`. An MCP client is driven by a model, so its arguments may
+not reference a workspace secret as `{"secret_id": "..."}`: such a call is
+refused with `secret_reference_from_model` before any approval is asked for,
+whatever the key lists. Bind the secret in the tool's configuration instead.
 
 Refusals the model can act on (arguments that do not match the tool's
 schema, a blocked address, a spent budget) come back as a tool result with
 `isError: true` and the reason, so the model can correct itself; its `_meta`
-holds the error code as `ai.soit/code`. A call refused by a rate limit or
+holds the error code as `ai.soit/code` and, once the call has opened a run,
+the run's id as `ai.soit/run_id`, where the refusal's decisions are recorded.
+A call refused by a rate limit or
 quota, the key's own included, says when to try again, in its text and as
 `ai.soit/retry_after` (seconds); a key's limit also names itself as
 `ai.soit/quota` (`per_minute`, `daily_requests`). An unknown tool name is the

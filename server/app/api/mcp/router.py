@@ -249,6 +249,9 @@ def _refusal(exc: KernelError, tool_ref: str) -> types.CallToolResult:
     text = _refusal_text(exc)
     meta: dict[str, Any] = {f"{META_PREFIX}tool_ref": tool_ref, f"{META_PREFIX}code": exc.code}
     details = exc.details or {}
+    if isinstance(details.get("run_id"), str):
+        # The run the refused call opened, where its decisions are recorded.
+        meta[f"{META_PREFIX}run_id"] = details["run_id"]
     retry_after = details.get("retry_after")
     if (
         exc.code == "RATE_LIMIT_EXCEEDED"

@@ -335,6 +335,14 @@ class ApiKey(SQLModel, table=True):
     )
     """Tool refs the key may invoke; None allows every tool of the workspace."""
 
+    allowed_secrets_json: list[str] | None = Field(
+        default=None, sa_column=Column(JSON, nullable=True)
+    )
+    """Secret ids the key may name in tool arguments it sends; None allows none.
+
+    Granted by a workspace owner or admin: a reference picks the credential a
+    tool receives, and through the tool where it is sent."""
+
     principal_id: str | None = Field(default=None, nullable=True, index=True)
     """Service principal the key authenticates as; None means the issuing user."""
 

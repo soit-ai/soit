@@ -292,6 +292,10 @@ const translation = {
         allowedTools: 'Allowed tools',
         allowedToolsHint:
           'One tool ref per line. Empty allows every tool of the workspace, from the tools API, MCP and runs the key starts. Add function:<name> lines to limit the functions a gateway caller may offer the model.',
+        allowedSecrets: 'Secrets it may reference',
+        allowedSecretsHint:
+          'Secrets the key may name as {"secret_id": …} in tool arguments it sends to the tools API. None by default; only an owner or admin may add one. MCP clients may name none, since a model writes their arguments.',
+        noSecrets: 'The workspace has no secrets.',
         content: 'Run content',
         contentHint: 'What the runs this key starts record.',
         contentWorkspace: 'follow the workspace',
@@ -302,6 +306,7 @@ const translation = {
         addresses: 'addresses: {{count}}',
         models: 'models: {{count}}',
         tools: 'tools: {{count}}',
+        secrets: 'secrets: {{count}}',
         noContent: 'no content',
       },
       expiresDays: '{{days}} days',

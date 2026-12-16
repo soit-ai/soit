@@ -136,6 +136,14 @@ class RequestContext:
     allowed_tools: frozenset[str] | None = None
     """Tool refs the credential may invoke; None allows every tool."""
 
+    allowed_secrets: frozenset[str] | None = None
+    """Secret ids the credential may name in tool arguments it sends itself.
+
+    Unlike the lists above, None allows none: a secret reference picks the
+    credential a tool receives, so a key may make one only for the secrets a
+    workspace owner or admin listed on it.
+    """
+
     principal_kind: str | None = None
     """`service_principal` when a key issued to one authenticated the call;
     `system` for the runtime's own bookkeeping (:meth:`system`)."""
@@ -165,7 +173,7 @@ class RequestContext:
     writer looks the workspace setting up itself.
     """
 
-    _SET_FIELDS: ClassVar[tuple[str, ...]] = ("scopes", "allowed_models", "allowed_tools")
+    _SET_FIELDS: ClassVar[tuple[str, ...]] = ("scopes", "allowed_models", "allowed_tools", "allowed_secrets")
 
     def to_json(self) -> dict[str, Any]:
         """The context as JSON, for records that resume work later.
@@ -230,6 +238,10 @@ class RequestContext:
     def may_invoke_tool(self, tool_ref: str) -> bool:
         """Return whether the credential permits invoking this tool."""
         return self.allowed_tools is None or tool_ref in self.allowed_tools
+
+    def may_reference_secret(self, secret_id: str) -> bool:
+        """Return whether the credential lists this secret for its own tool arguments."""
+        return self.allowed_secrets is not None and secret_id in self.allowed_secrets
 
     def may_declare_function(self, name: str) -> bool:
         """Return whether the credential permits declaring this client function.

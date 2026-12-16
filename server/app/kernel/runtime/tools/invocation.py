@@ -41,6 +41,14 @@ call's behalf spend none of the key's request limits either, though their
 tokens count. The tool calls an agent or a workflow makes inside a run do not
 spend the key's budget.
 
+Secret references. An MCP client's arguments count as a model's and may name
+no secret; a tools API caller's may name only the secrets its key lists. The
+call is refused before any approval is asked for, and again by the tool
+gateway as it runs (app.kernel.security.secret_references).
+
+Refusals. Every refusal after a call's run exists names that run as
+``run_id`` in its details, so the caller can find what refused it.
+
 Member limits. The tool gateway checks the member's tool rate, the daily tool
 quota and the spend guard before it claims the call, so a refusal records no
 outcome under the key: a new call's run fails and nothing replays it, and an
@@ -99,7 +107,11 @@ from app.kernel.runtime.runs.tool_payloads import (
 from app.kernel.runtime.runs.writer import TraceWriter
 from app.kernel.runtime.status import ApprovalStatus
 from app.kernel.runtime.tools.approval import ToolApprovalGate, evaluate_tool_approval
-from app.kernel.security.decisions import rollback_keeping_decisions
+from app.kernel.security.decisions import (
+    record_policy_decision,
+    rollback_keeping_decisions,
+)
+from app.kernel.security.secret_references import ArgumentsFrom, refuse_secret_reference
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +166,18 @@ def _resumed_elsewhere(record: RunStepToolCall, lease_owner: str) -> bool:
     if record.status == "succeeded":
         return True
     return record.status in {"claimed", "running"} and record.lease_owner != lease_owner
+
+
+_ARGUMENTS_FROM: dict[str, ArgumentsFrom] = {"mcp": "model", "tools_api": "caller"}
+"""Who writes the arguments each entry sends. MCP clients are model-driven by design."""
+
+
+def _cite_run(exc: KernelError, run_id: str) -> None:
+    """Name the run a refused call opened, so its caller can find it and why it was refused."""
+
+    if "run_id" not in exc.details:
+        # A copy: the details may be a dict the raiser shares.
+        exc.details = {**exc.details, "run_id": run_id}
 
 
 class ToolInvocationService:
@@ -397,32 +421,83 @@ class ToolInvocationService:
             source=TOOL_RUN_SOURCE,
             entry=self.entry,
         )
-        await self.trace_writer.update_run_status(run.id, "running")
+        # Read now: a refusal rolls the session back, which expires the run.
+        run_id = run.id
+        await self.trace_writer.update_run_status(run_id, "running")
         await self.db.commit()
         try:
+            return await self._start_run(tool, arguments, run_id, caller_key, stored_key)
+        except KernelError as exc:
+            _cite_run(exc, run_id)
+            raise
+
+    async def _start_run(
+        self,
+        tool: CatalogTool,
+        arguments: dict[str, Any],
+        run_id: str,
+        caller_key: str,
+        stored_key: str,
+    ) -> ToolInvocation:
+        try:
             await self.key_admission.admit_daily_request()
+            # Before approval: nobody should be asked to approve a call that
+            # would be refused for the secrets it names.
+            await self._admit_secret_references(tool, arguments, run_id)
         except Exception as exc:
             await self._fail_run(
-                run.id,
+                run_id,
                 getattr(exc, "code", None) or "TOOL_INVOCATION_FAILED",
                 getattr(exc, "message", None) or str(exc),
             )
             raise
         tool_call_id = f"call_{generate_ulid()}"
-        gate = self._approval_gate(tool, run_id=run.id, tool_call_id=tool_call_id, arguments=arguments)
+        gate = self._approval_gate(tool, run_id=run_id, tool_call_id=tool_call_id, arguments=arguments)
         if gate is not None:
             return await self._wait_for_approval(
-                tool, arguments, run.id, tool_call_id, caller_key, stored_key, gate
+                tool, arguments, run_id, tool_call_id, caller_key, stored_key, gate
             )
         return await self._execute(
             tool,
             arguments,
-            run_id=run.id,
+            run_id=run_id,
             tool_call_id=tool_call_id,
             caller_key=caller_key,
             stored_key=stored_key,
             finish_run=True,
         )
+
+    async def _admit_secret_references(self, tool: CatalogTool, arguments: dict[str, Any], run_id: str) -> None:
+        refusal = refuse_secret_reference(self.ctx, arguments, arguments_from=self._arguments_from())
+        if refusal is None:
+            return
+        await record_policy_decision(
+            self.db,
+            self.ctx,
+            run_id=run_id,
+            policy="secret_reference",
+            decision="deny",
+            subject_ref=tool.ref,
+            reason=refusal.reason,
+            policy_ref=(
+                f"api_key:{self.ctx.api_key_id}"
+                if refusal.reason == "secret_not_allowed" and self.ctx.api_key_id
+                else None
+            ),
+        )
+        raise ForbiddenError(
+            refusal.message,
+            {
+                "param": "arguments",
+                "tool_ref": tool.ref,
+                "reason": refusal.reason,
+                **({"secret_id": refusal.secret_id} if refusal.secret_id else {}),
+            },
+        )
+
+    def _arguments_from(self) -> ArgumentsFrom | None:
+        """Who wrote this entry's arguments: an MCP client's model, or a tools API caller."""
+        return _ARGUMENTS_FROM.get(self.entry or "")
 
     async def _wait_for_approval(
         self,
@@ -492,6 +567,21 @@ class ToolInvocationService:
         )
 
     async def _continue(
+        self,
+        record: RunStepToolCall,
+        tool: CatalogTool,
+        arguments: dict[str, Any],
+        caller_key: str,
+    ) -> ToolInvocation:
+        # Read now: a refusal rolls the session back, which expires the record.
+        run_id = record.run_id
+        try:
+            return await self._continue_run(record, tool, arguments, caller_key)
+        except KernelError as exc:
+            _cite_run(exc, run_id)
+            raise
+
+    async def _continue_run(
         self,
         record: RunStepToolCall,
         tool: CatalogTool,
@@ -686,6 +776,7 @@ class ToolInvocationService:
                 run_step_id=run_step_id,
                 resume_approval=resume_approval,
                 strict_registry=True,
+                arguments_from=self._arguments_from(),
             )
         except Exception as exc:
             # The gateway retries through tenacity, which wraps what the tool

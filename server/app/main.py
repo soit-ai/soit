@@ -542,6 +542,10 @@ async def kernel_exception_handler(request: Request, exc: KernelError) -> JSONRe
     status_code = ERROR_CODE_TO_STATUS.get(error_code, 500)
     request_id, run_id = _resolve_trace_ids(request)
     message, details = exc.message, exc.details
+    # A refused tool call names the run it opened, as an id correlates any error.
+    cited_run = (exc.details or {}).get("run_id")
+    if run_id is None and isinstance(cited_run, str):
+        run_id = cited_run
     if error_code not in ERROR_CODE_TO_STATUS and not in_development():
         # A code without a status of its own answers 500, and some of those
         # codes carry the text of the exception they wrap (a secret store,

@@ -296,6 +296,9 @@ class ContextResolver:
                     if key.allowed_tools_json is not None
                     else None
                 ),
+                allowed_secrets=(
+                    frozenset(key.allowed_secrets_json) if key.allowed_secrets_json else None
+                ),
             )
         finally:
             await db.close()

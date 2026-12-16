@@ -325,7 +325,12 @@ def build_identity_service(*, db: AsyncSession) -> IdentityService:
         api_key_repo=api_key_repo,
         resource_grant_repo_factory=resource_grant_repo_factory,
         service_principal_repo_factory=lambda ctx: ServicePrincipalRepository(db, ctx),
+        secret_exists=lambda ctx, secret_id: _secret_exists(db, ctx, secret_id),
     )
+
+
+async def _secret_exists(db: AsyncSession, ctx: RequestContext, secret_id: str) -> bool:
+    return await SecretRepository(db, ctx).get_by_id(secret_id) is not None
 
 
 def build_service_principal_service(
@@ -617,6 +622,7 @@ def build_effective_policy_service(*, db: AsyncSession, ctx: RequestContext) -> 
                 "name": key.name,
                 "allowed_tools": key.allowed_tools_json,
                 "allowed_models": key.allowed_models_json,
+                "allowed_secrets": key.allowed_secrets_json,
             }
             for key in keys
             if key.status == "active"

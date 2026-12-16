@@ -14,6 +14,9 @@ record for operators.
 
 ### Added
 
+- A refused tool call names the run it opened: as `run_id` in the error body
+  of `/api/v1/tools`, and as `ai.soit/run_id` in the `_meta` of an MCP
+  refusal, so the caller can find the decisions that refused it.
 - **Govern › Gateway** shows who calls the workspace from outside: every API
   key or signed-in user, per entry (OpenAI, Anthropic, MCP, tools API), with
   calls, failures, refusals, pending approvals, sessions, spend and last
@@ -447,6 +450,16 @@ record for operators.
 
 ### Security
 
+- **Breaking:** an outside caller may no longer name any workspace secret in
+  tool arguments. An MCP client's arguments count as a model's, so a
+  `{"secret_id": ...}` reference in them is refused with
+  `secret_reference_from_model`, whatever its key lists. A caller of
+  `/api/v1/tools` may reference only the secrets its API key lists in the new
+  `allowed_secrets` (**Settings › API › Limits**), which only a workspace owner
+  or admin may add to; others are refused with `403` and `secret_not_allowed`,
+  and a caller without a key may reference none. Both refusals come before
+  any approval is asked for and are recorded on the run. To migrate, bind the
+  secret in the tool's configuration, or have an admin list it on the key.
 - Processes that call a model no longer fetch LiteLLM's model price map
   from GitHub when LiteLLM first loads, a request no egress policy saw.
   LiteLLM uses the map bundled with the locked version; SOIT prices calls
